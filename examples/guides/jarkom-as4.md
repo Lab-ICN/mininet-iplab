@@ -1,0 +1,64 @@
+## Jarkom TIF: AS 4 Guide
+
+Kelompok Anda mengelola AS 4 (X = 4), sebuah Transit AS dengan 8 router. Router,
+host, dan VLAN belum dikonfigurasi. Ikuti modul praktikum untuk mengisinya.
+
+Provider, customer, dan IXP berada di Lab pengajar dan sudah terkonfigurasi. Peer Anda
+adalah kelompok lain, jadi sesi di BERN baru terbentuk bila mereka sudah mengonfigurasi
+sisinya. Lab yang dituju harus sedang menyala.
+
+### Membuka perangkat
+
+- Klik router atau host untuk membuka Terminal. Di router, jalankan `vtysh`.
+- Klik switch untuk membuka panel VLAN. Switch tidak memiliki Terminal.
+
+### Nama interface
+
+| Perangkat | Interface | Terhubung ke |
+|---|---|---|
+| Router | `port_[ROUTER]` | Router tetangga |
+| Router | `host` | Host milik router itu |
+| Router | `lo` | Loopback |
+| LAUS, BELL | `[ROUTER]-L2.10`, `[ROUTER]-L2.20` | VLAN 10 dan 20 |
+| BASE | `ext_1` | AS 1 |
+| ZURI | `ext_2` | AS 2 |
+| BERN | `ext_3` | AS 3 |
+| BELL | `ext_5` | AS 5 |
+| LAUS | `ext_6` | AS 6 |
+| CHUR | `ixp_82` | IXP 82 |
+| LUZE, LAUS, BELL | `matrix`, `measurement`, `dns` | Node layanan |
+| `[ROUTER]-host` | `[ROUTER]router` | Router |
+| `H10-S1`, `H20-S1`, dan seterusnya | `port_[SWITCH]` | Switch |
+
+### Alamat antar-AS
+
+| Router | Peran lawan | Interface | Alamat Anda | Alamat lawan | AS lawan |
+|---|---|---|---|---|---|
+| BASE | Provider | `ext_1` | `179.1.4.4/24` | `179.1.4.1` | 1 |
+| ZURI | Provider | `ext_2` | `179.2.4.4/24` | `179.2.4.2` | 2 |
+| BERN | Peer | `ext_3` | `179.3.4.4/24` | `179.3.4.3` | 3 |
+| BELL | Customer | `ext_5` | `179.4.5.4/24` | `179.4.5.5` | 5 |
+| LAUS | Customer | `ext_6` | `179.4.6.4/24` | `179.4.6.6` | 6 |
+| CHUR | IXP | `ixp_82` | `180.82.0.4/24` | `180.82.0.82` | 82 |
+
+AS N mengumumkan `N.0.0.0/8`. Untuk menguji, ping host pertama AS itu, yaitu `N.101.0.1`.
+
+Bila link BERN putus, router lawan baru menyadarinya setelah hold time BGP habis
+(bawaan 180 detik). Percepat dengan `neighbor [alamat-lawan] timers 5 15`.
+
+Route server IXP M beralamat `180.M.0.M`. Ia hanya meneruskan rute yang diberi
+community `M:N`, dengan N nomor AS tujuan. Route server tidak menambahkan AS M ke AS
+path, sehingga sesi dari CHUR membutuhkan `no neighbor 180.M.0.M enforce-first-as`.
+
+### Port switch
+
+| Switch | eth1 | eth2 | eth3 | eth4 |
+|---|---|---|---|---|
+| S1 (TCW) | LAUS | H10-S1 | H20-S1 | - |
+| S2 (TCS) | BELL | S3 | H10-S2 | H20-S2 |
+| S3 (TCS) | S2 | H10-S3 | H20-S3 | - |
+
+### Menyimpan pekerjaan
+
+Di router, jalankan `write memory` dalam `vtysh`. Alamat dan rute host, VLAN
+pada switch, serta tunnel **hilang** saat Lab dihentikan. Catat perintahnya.

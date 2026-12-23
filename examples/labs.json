@@ -5,7 +5,9 @@
     "name": "BGP Data Center Lab",
     "description": "A lab with data center fabric and BGP route servers in a leaf-spine topology.",
     "file": "bgp-dc-lab.py",
-    "protocols": ["BGP"],
+    "protocols": [
+      "BGP"
+    ],
     "node_count": 10,
     "persistent_config": true,
     "assets": [
@@ -26,7 +28,10 @@
     "name": "BGP Lab (3 AS)",
     "description": "A lab consists of 3 AS, each with 2 eBGP sessions and iBGP sessions. Learning BGP fundamentals.",
     "file": "bgp-lab.py",
-    "protocols": ["BGP", "OSPF"],
+    "protocols": [
+      "BGP",
+      "OSPF"
+    ],
     "node_count": 15,
     "persistent_config": true,
     "assets": [
@@ -52,7 +57,9 @@
     "name": "BGP Path Selection Lab",
     "description": "A diamond of three ASes teaching BGP best path, LOCAL_PREF, MED and multipath.",
     "file": "bgp-path-lab.py",
-    "protocols": ["BGP"],
+    "protocols": [
+      "BGP"
+    ],
     "node_count": 8,
     "persistent_config": true,
     "assets": [
@@ -70,7 +77,11 @@
     "name": "BGP 2 ISP Lab",
     "description": "A lab with 2 ISPs exchange its customer networks. Internet is emulated via NAT at each ISP's node.",
     "file": "bgp-isp-lab.py",
-    "protocols": ["BGP", "OSPF", "ExaBGP"],
+    "protocols": [
+      "BGP",
+      "OSPF",
+      "ExaBGP"
+    ],
     "node_count": 16,
     "persistent_config": true,
     "assets": [
@@ -92,7 +103,10 @@
     "name": "BGP ISP / IXP Lab",
     "description": "A lab with ISP topology and an internet exchange point (IXP), route servers, and tier-ISP (ExaBGP speakers).",
     "file": "bgp-ispixp-lab.py",
-    "protocols": ["BGP", "ExaBGP"],
+    "protocols": [
+      "BGP",
+      "ExaBGP"
+    ],
     "node_count": 21,
     "persistent_config": true,
     "assets": [
@@ -115,7 +129,11 @@
     "name": "Secure BGP Lab",
     "description": "An origin hijack, a forged-origin sub-prefix through a loose maxLength and a route leak, each seen first and then stopped with Route Origin Validation (an RPKI CA and a Validator) and BGP Roles.",
     "file": "secure-bgp-lab.py",
-    "protocols": ["BGP", "ExaBGP", "RPKI"],
+    "protocols": [
+      "BGP",
+      "ExaBGP",
+      "RPKI"
+    ],
     "node_count": 8,
     "persistent_config": true,
     "assets": [
@@ -132,7 +150,9 @@
     "name": "OSPF Routing Lab",
     "description": "A lab with 3 areas, area border routers, and 9 routers total. Learning OSPF dynamic routing fundamentals.",
     "file": "ospf-lab.py",
-    "protocols": ["OSPF"],
+    "protocols": [
+      "OSPF"
+    ],
     "node_count": 18,
     "persistent_config": true,
     "assets": [
@@ -155,7 +175,9 @@
     "name": "Static Routing Lab",
     "description": "Two Routers and two Hosts teach IPv4 and IPv6 static routes side by side.",
     "file": "static-lab.py",
-    "protocols": ["static"],
+    "protocols": [
+      "static"
+    ],
     "node_count": 4,
     "persistent_config": true,
     "assets": [
@@ -171,7 +193,9 @@
     "name": "Static Routing with Internet Access",
     "description": "One Router routes between two Host Subnets and sends everything else to the real Internet through the Internet Gateway.",
     "file": "static-lab-nat.py",
-    "protocols": ["static"],
+    "protocols": [
+      "static"
+    ],
     "node_count": 4,
     "persistent_config": false,
     "assets": [],
@@ -184,7 +208,11 @@
     "name": "DHCP Lab",
     "description": "One central DHCP Service with direct, relayed, IPv4-only and IPv6-only Subnets, the three Router Advertisement outcomes, and a rogue server to start and stop.",
     "file": "dhcp-lab.py",
-    "protocols": ["DHCP", "DHCPv6", "DHCP Relay"],
+    "protocols": [
+      "DHCP",
+      "DHCPv6",
+      "DHCP Relay"
+    ],
     "node_count": 10,
     "persistent_config": false,
     "assets": [],
@@ -197,7 +225,10 @@
     "name": "DNS Lab",
     "description": "A Root, a TLD, a Primary and a Secondary nameserver, a Recursive Caching Resolver and a client, each on its own Subnet, so a lookup, a Zone Transfer, a cache and an SOA expiry are all observable.",
     "file": "dns-lab.py",
-    "protocols": ["DNS", "Resolver"],
+    "protocols": [
+      "DNS",
+      "Resolver"
+    ],
     "node_count": 7,
     "persistent_config": false,
     "assets": [],
@@ -210,7 +241,11 @@
     "name": "DNSSEC Flagship Lab",
     "description": "A signed Root -> TLD -> Authoritative hierarchy and a validating Resolver, so the chain of trust, the AD flag, a broken DS delegation, authenticated denial of existence, and a ZSK rollover are all observable.",
     "file": "dnssec-lab.py",
-    "protocols": ["DNS", "DNSSEC", "Resolver"],
+    "protocols": [
+      "DNS",
+      "DNSSEC",
+      "Resolver"
+    ],
     "node_count": 7,
     "persistent_config": false,
     "assets": [],
@@ -223,7 +258,11 @@
     "name": "VLAN & Inter-VLAN Routing Lab",
     "description": "Two VLANs across three Switches with 802.1Q trunks, router-on-a-stick routing, MAC learning, and an RSTP triangle that fails over.",
     "file": "vlan-lab.py",
-    "protocols": ["VLAN", "RSTP", "static"],
+    "protocols": [
+      "VLAN",
+      "RSTP",
+      "static"
+    ],
     "node_count": 8,
     "persistent_config": false,
     "assets": [],
@@ -236,7 +275,9 @@
     "name": "NAT Lab",
     "description": "A home network behind a NAT Router: PAT, a port forward and a static 1:1 mapping, with an ISP on documentation ranges.",
     "file": "nat-lab.py",
-    "protocols": ["static"],
+    "protocols": [
+      "static"
+    ],
     "node_count": 9,
     "persistent_config": true,
     "assets": [
@@ -245,5 +286,119 @@
     ],
     "guide": "examples/guides/nat-lab.md",
     "layout": "examples/layouts/nat-lab.json"
+  },
+  {
+    "id": "jarkom-as3",
+    "area": "Inter-domain",
+    "name": "Jarkom TIF: AS 3",
+    "description": "Transit AS 3: 8 router, TCW, dan TCS tanpa konfigurasi awal, terhubung ke Tier1, Stub, peer, dan IXP.",
+    "file": "jarkom-as3.py",
+    "node_count": 34,
+    "protocols": [
+      "BGP",
+      "OSPF"
+    ],
+    "persistent_config": true,
+    "assets": [
+      "frr-config/jarkom-as/BASE/frr.conf",
+      "frr-config/jarkom-as/BELL/frr.conf",
+      "frr-config/jarkom-as/BERN/frr.conf",
+      "frr-config/jarkom-as/CHUR/frr.conf",
+      "frr-config/jarkom-as/LAUS/frr.conf",
+      "frr-config/jarkom-as/LUZE/frr.conf",
+      "frr-config/jarkom-as/OLTE/frr.conf",
+      "frr-config/jarkom-as/ZURI/frr.conf"
+    ],
+    "guide": "examples/guides/jarkom-as3.md",
+    "layout": "examples/layouts/jarkom-as3.json"
+  },
+  {
+    "id": "jarkom-as4",
+    "area": "Inter-domain",
+    "name": "Jarkom TIF: AS 4",
+    "description": "Transit AS 4: 8 router, TCW, dan TCS tanpa konfigurasi awal, terhubung ke Tier1, Stub, peer, dan IXP.",
+    "file": "jarkom-as4.py",
+    "node_count": 34,
+    "protocols": [
+      "BGP",
+      "OSPF"
+    ],
+    "persistent_config": true,
+    "assets": [
+      "frr-config/jarkom-as/BASE/frr.conf",
+      "frr-config/jarkom-as/BELL/frr.conf",
+      "frr-config/jarkom-as/BERN/frr.conf",
+      "frr-config/jarkom-as/CHUR/frr.conf",
+      "frr-config/jarkom-as/LAUS/frr.conf",
+      "frr-config/jarkom-as/LUZE/frr.conf",
+      "frr-config/jarkom-as/OLTE/frr.conf",
+      "frr-config/jarkom-as/ZURI/frr.conf"
+    ],
+    "guide": "examples/guides/jarkom-as4.md",
+    "layout": "examples/layouts/jarkom-as4.json"
+  },
+  {
+    "id": "jarkom-as13",
+    "area": "Inter-domain",
+    "name": "Jarkom TIF: AS 13",
+    "description": "Transit AS 13: 8 router, TCW, dan TCS tanpa konfigurasi awal, terhubung ke Tier1, Stub, peer, dan IXP.",
+    "file": "jarkom-as13.py",
+    "node_count": 34,
+    "protocols": [
+      "BGP",
+      "OSPF"
+    ],
+    "persistent_config": true,
+    "assets": [
+      "frr-config/jarkom-as/BASE/frr.conf",
+      "frr-config/jarkom-as/BELL/frr.conf",
+      "frr-config/jarkom-as/BERN/frr.conf",
+      "frr-config/jarkom-as/CHUR/frr.conf",
+      "frr-config/jarkom-as/LAUS/frr.conf",
+      "frr-config/jarkom-as/LUZE/frr.conf",
+      "frr-config/jarkom-as/OLTE/frr.conf",
+      "frr-config/jarkom-as/ZURI/frr.conf"
+    ],
+    "guide": "examples/guides/jarkom-as13.md",
+    "layout": "examples/layouts/jarkom-as13.json"
+  },
+  {
+    "id": "jarkom-as14",
+    "area": "Inter-domain",
+    "name": "Jarkom TIF: AS 14",
+    "description": "Transit AS 14: 8 router, TCW, dan TCS tanpa konfigurasi awal, terhubung ke Tier1, Stub, peer, dan IXP.",
+    "file": "jarkom-as14.py",
+    "node_count": 34,
+    "protocols": [
+      "BGP",
+      "OSPF"
+    ],
+    "persistent_config": true,
+    "assets": [
+      "frr-config/jarkom-as/BASE/frr.conf",
+      "frr-config/jarkom-as/BELL/frr.conf",
+      "frr-config/jarkom-as/BERN/frr.conf",
+      "frr-config/jarkom-as/CHUR/frr.conf",
+      "frr-config/jarkom-as/LAUS/frr.conf",
+      "frr-config/jarkom-as/LUZE/frr.conf",
+      "frr-config/jarkom-as/OLTE/frr.conf",
+      "frr-config/jarkom-as/ZURI/frr.conf"
+    ],
+    "guide": "examples/guides/jarkom-as14.md",
+    "layout": "examples/layouts/jarkom-as14.json"
+  },
+  {
+    "id": "jarkom-internet",
+    "area": "Inter-domain",
+    "name": "Jarkom TIF: Internet",
+    "description": "Tier1, Stub, dan semua IXP yang terhubung ke Lab kelompok. Dijalankan oleh pengajar.",
+    "file": "jarkom-internet.py",
+    "node_count": 26,
+    "protocols": [
+      "BGP"
+    ],
+    "persistent_config": false,
+    "guide": "examples/guides/jarkom-internet.md",
+    "layout": "examples/layouts/jarkom-internet.json"
   }
 ]

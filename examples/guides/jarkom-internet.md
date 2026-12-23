@@ -1,0 +1,16 @@
+## Jarkom TIF: Internet Guide
+
+Lab ini milik pengajar dan harus menyala selama kelas memakai eBGP atau IXP. Isinya
+AS di luar kelompok (Tier1 dan Stub) serta route server semua IXP. Semuanya sudah
+terkonfigurasi, dan konfigurasinya dibuat ulang setiap Lab dimulai.
+
+Switch `AS3`, `AS4`, `AS13`, `AS14` mewakili AS milik kelompok, yang berjalan di Lab masing-masing. Link
+langsung antar-kelompok tidak tampil di sini. Jangan ubah VLAN pada switch itu.
+
+Terminal router di sini dapat dipakai sebagai looking glass, misalnya di `AS1`:
+
+- `vtysh -c 'show bgp summary'`
+- `vtysh -c 'show bgp ipv4 unicast'`
+
+Di Lab ini, AS N menandai rute dengan community `N:10` (dari customer), `N:20` (dari
+peer atau IXP), dan `N:30` (dari provider).

@@ -1,0 +1,7 @@
+# Salin ke root checkout Mininet-IPLab. Web menyala tanpa Lab; tiap akun memulai Lab-nya.
+services:
+  mniplab:
+    command: python3 -m mniplab serve
+    # Database switch dimulai kosong, agar sisa mati listrik tidak dianggap Lab yang masih menyala.
+    tmpfs:
+      - /etc/openvswitch
