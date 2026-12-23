@@ -1,0 +1,52 @@
+## Jarkom TIF: AS @X@ Guide
+
+Kelompok Anda mengelola AS @X@ (X = @X@), sebuah Transit AS dengan 8 router. Router,
+host, dan VLAN belum dikonfigurasi. Ikuti modul praktikum untuk mengisinya.
+
+Provider, customer, dan IXP berada di Lab pengajar dan sudah terkonfigurasi. Peer Anda
+adalah kelompok lain, jadi sesi di BERN baru terbentuk bila mereka sudah mengonfigurasi
+sisinya. Lab yang dituju harus sedang menyala.
+
+### Membuka perangkat
+
+- Klik router atau host untuk membuka Terminal. Di router, jalankan `vtysh`.
+- Klik switch untuk membuka panel VLAN. Switch tidak memiliki Terminal.
+
+### Nama interface
+
+| Perangkat | Interface | Terhubung ke |
+|---|---|---|
+| Router | `port_[ROUTER]` | Router tetangga |
+| Router | `host` | Host milik router itu |
+| Router | `lo` | Loopback |
+| LAUS, BELL | `[ROUTER]-L2.10`, `[ROUTER]-L2.20` | VLAN 10 dan 20 |
+@INTERFACE_LUAR@| LUZE, LAUS, BELL | `matrix`, `measurement`, `dns` | Node layanan |
+| `[ROUTER]-host` | `[ROUTER]router` | Router |
+| `H10-S1`, `H20-S1`, dan seterusnya | `port_[SWITCH]` | Switch |
+
+### Alamat antar-AS
+
+| Router | Peran lawan | Interface | Alamat Anda | Alamat lawan | AS lawan |
+|---|---|---|---|---|---|
+@ALAMAT_LUAR@
+AS N mengumumkan `N.0.0.0/8`. Untuk menguji, ping host pertama AS itu, yaitu `N.101.0.1`.
+
+Bila link BERN putus, router lawan baru menyadarinya setelah hold time BGP habis
+(bawaan 180 detik). Percepat dengan `neighbor [alamat-lawan] timers 5 15`.
+
+Route server IXP M beralamat `180.M.0.M`. Ia hanya meneruskan rute yang diberi
+community `M:N`, dengan N nomor AS tujuan. Route server tidak menambahkan AS M ke AS
+path, sehingga sesi dari CHUR membutuhkan `no neighbor 180.M.0.M enforce-first-as`.
+
+### Port switch
+
+| Switch | eth1 | eth2 | eth3 | eth4 |
+|---|---|---|---|---|
+| S1 (TCW) | LAUS | H10-S1 | H20-S1 | - |
+| S2 (TCS) | BELL | S3 | H10-S2 | H20-S2 |
+| S3 (TCS) | S2 | H10-S3 | H20-S3 | - |
+
+### Menyimpan pekerjaan
+
+Di router, jalankan `write memory` dalam `vtysh`. Alamat dan rute host, VLAN
+pada switch, serta tunnel **hilang** saat Lab dihentikan. Catat perintahnya.
