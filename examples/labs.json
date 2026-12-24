@@ -288,6 +288,18 @@
     "layout": "examples/layouts/nat-lab.json"
   },
   {
+    "id": "jarkom-modul1",
+    "area": "Inter-domain",
+    "name": "Jarkom TIF: Modul 1",
+    "description": "Dua subnet dan satu router siap pakai untuk latihan subnet dan default gateway.",
+    "file": "jarkom-modul1.py",
+    "node_count": 5,
+    "protocols": [],
+    "persistent_config": false,
+    "guide": "examples/guides/jarkom-modul1.md",
+    "layout": "examples/layouts/jarkom-modul1.json"
+  },
+  {
     "id": "jarkom-as3",
     "area": "Inter-domain",
     "name": "Jarkom TIF: AS 3",

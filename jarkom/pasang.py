@@ -97,6 +97,12 @@ def main(target):
                         'file': f'{id_}.py', 'node_count': len(posisi), **lain,
                         'guide': f'examples/guides/{id_}.md', 'layout': f'examples/layouts/{id_}.json'})
 
+    daftarkan('jarkom-modul1', 'Jarkom TIF: Modul 1',
+              'Dua subnet dan satu router siap pakai untuk latihan subnet dan default gateway.',
+              {'PC1': (300, 250), 'PC2': (300, 550), 'SW1': (550, 400), 'ZURI': (800, 400), 'PC3': (1050, 400)},
+              (HERE / 'templat/panduan-modul1.md').read_text(encoding='utf-8'),
+              protocols=[], persistent_config=False)
+
     for x in KELOMPOK:
         luar = antar_as(x)
         posisi = {n: (p['x'], p['y']) for n, p in layout.items()}

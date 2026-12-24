@@ -204,6 +204,22 @@ def build_internet():
     return net
 
 
+def build_modul1():
+    """Bangun Lab Modul 1: dua subnet dan satu router. Hanya gateway PC1 dan PC2 yang belum diisi."""
+    net = LabNet('modul1')
+    router = net.addRouter('ZURI')
+    sw = net.addSwitch('SW1')
+    net.addLink(router, sw, intfName1='lan_103')
+    for nama, ip in (('PC1', '10.103.0.1/24'), ('PC2', '10.103.0.3/24')):
+        net.addLink(net.addHost(nama), sw, intfName1='eth0', params1={'ip': ip})
+    pc3 = net.addHost('PC3', defaultRoute='via 10.104.0.2')
+    net.addLink(router, pc3, intfName1='lan_104', intfName2='eth0', params2={'ip': '10.104.0.1/24'})
+    net.konfigurasi_awal['ZURI'] = '\n'.join([
+        'interface lan_103', ' ip address 10.103.0.2/24', 'exit',
+        'interface lan_104', ' ip address 10.104.0.2/24', 'exit', ''])
+    return net
+
+
 def kebijakan(n):
     """Route-map provider/customer/peer AS n, dengan community n:10, n:20, dan n:30."""
     baris = [f'ip prefix-list OWN seq 5 permit {n}.0.0.0/8',
