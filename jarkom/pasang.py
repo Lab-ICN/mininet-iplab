@@ -3,7 +3,7 @@
 
 Di dalam repo Mininet-IPLab: python3 jarkom/pasang.py
 Dari folder lain:            python3 pasang.py /path/ke/mininet-iplab
-Peta AS diatur di examples/jarkom-kelas.json; jalankan lagi setelah mengubahnya.
+Peta AS diatur di classes/jarkom-kelas.json; jalankan lagi setelah mengubahnya.
 """
 
 import json
@@ -14,7 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 # Di dalam repo, sumbernya adalah repo itu sendiri.
 SUMBER = HERE / 'iplab' if (HERE / 'iplab').is_dir() else HERE.parent
-sys.path.insert(0, str(SUMBER / 'examples'))
+sys.path.insert(0, str(SUMBER / 'topologies'))
 sys.dont_write_bytecode = True
 
 from jarkom_kelas import IXP, KELOMPOK, SEMUA_AS, SIMULASI, WEB_AS, antar_as, periksa  # noqa: E402
@@ -34,7 +34,8 @@ import functools
 import sys
 from pathlib import Path
 
-sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
+AKAR = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(AKAR / 'topologies'), str(AKAR)]
 
 from jarkom_topologi import build_as
 from mniplab import parse_lab_args, run_lab
@@ -82,6 +83,8 @@ def main(target):
                         ignore=shutil.ignore_patterns('__pycache__'))
 
     examples = target / 'examples'
+    salinan = target / 'guides'  # untuk dibaca di GitHub; web membaca examples/guides
+    salinan.mkdir(exist_ok=True)
     panduan = (HERE / 'templat/panduan-as.md').read_text(encoding='utf-8')
     layout = json.loads((HERE / 'templat/layout-as.json').read_text(encoding='utf-8'))
     seed = sorted(p.relative_to(SUMBER).as_posix()
@@ -91,6 +94,7 @@ def main(target):
 
     def daftarkan(id_, nama, deskripsi, posisi, isi_panduan, **lain):
         tulis(examples / 'guides' / f'{id_}.md', isi_panduan)
+        tulis(salinan / f'{id_}.md', isi_panduan)
         tulis(examples / 'layouts' / f'{id_}.json', json.dumps(
             {'version': 1, 'nodes': {n: {'x': x, 'y': y} for n, (x, y) in posisi.items()}}, indent=2) + '\n')
         entries.append({'id': id_, 'area': 'Inter-domain', 'name': nama, 'description': deskripsi,

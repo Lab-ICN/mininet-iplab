@@ -4,7 +4,8 @@
 import sys
 from pathlib import Path
 
-sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
+AKAR = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(AKAR / 'topologies'), str(AKAR)]
 
 from jarkom_topologi import build_internet as build_network
 from mniplab import parse_lab_args, run_lab

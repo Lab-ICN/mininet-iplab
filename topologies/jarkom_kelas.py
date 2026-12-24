@@ -1,4 +1,4 @@
-"""Peta hubungan dan alamat antar-AS, dibaca dari jarkom-kelas.json.
+"""Peta hubungan dan alamat antar-AS, dibaca dari classes/jarkom-kelas.json.
 
 Tidak memakai Mininet, sehingga pasang.py dapat memakainya juga.
 """
@@ -6,7 +6,7 @@ Tidak memakai Mininet, sehingga pasang.py dapat memakainya juga.
 import json
 from pathlib import Path
 
-KELAS = json.loads(Path(__file__).with_name('jarkom-kelas.json').read_text(encoding='utf-8'))
+KELAS = json.loads((Path(__file__).resolve().parents[1] / 'classes/jarkom-kelas.json').read_text(encoding='utf-8'))
 IXP = {int(i): peserta for i, peserta in KELAS['ixp'].items()}
 KELOMPOK = KELAS['kelompok']
 SEMUA_AS = [n for region in KELAS['region'] for n in region]
