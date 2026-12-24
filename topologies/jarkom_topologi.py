@@ -5,12 +5,15 @@ bridge bersama, jadi semua Lab harus berjalan di kontainer yang sama.
 """
 
 import fcntl
+import json
+import os
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 
 from jarkom_kelas import IXP, KELAS, KELOMPOK, SIMULASI, WEB_AS, antar_as, hubungan, tujuan_ixp
-from mininet.log import info
+from mininet.log import info, warn
 from mniplab import mnIPLab
 from mniplab.errors import ConfigurationError
 
@@ -41,6 +44,10 @@ L2_LINK = {'bw': 10, 'delay': '1ms'}
 EXT_LINK = {'bw': 1, 'delay': '2.5ms'}
 
 
+BERKAS_PERANGKAT = 'perangkat.json'
+JEDA_SIMPAN = 60  # detik
+
+
 def layanan(x):
     """Node layanan: (nama, router, interface di router, subnet). Router .1, layanan .2."""
     return [
@@ -52,6 +59,53 @@ def layanan(x):
 
 def _ovs(*args):
     return subprocess.run(['ovs-vsctl', '--timeout=5', *args], capture_output=True, text=True)
+
+
+def _ip(node, masukan=None):
+    """Baca keadaan jaringan satu node, atau jalankan baris perintah ip di sana.
+
+    Dijalankan di luar shell node, supaya tidak bertabrakan dengan perintah lain di Lab.
+    """
+    masuk = ['nsenter', '-t', str(node.pid), '-n']
+    if masukan is not None:
+        return subprocess.run([*masuk, 'ip', '-force', '-batch', '-'], input='\n'.join(masukan) + '\n',
+                              capture_output=True, text=True, timeout=20).stderr.strip()
+    hasil = subprocess.run(
+        [*masuk, 'sh', '-ec', 'ip -j addr; echo @@; ip -j -4 route; echo @@; ip -j -6 route; echo @@; ip -j tunnel'],
+        capture_output=True, text=True, timeout=20, check=True)
+    return [json.loads(bagian.strip() or '[]') for bagian in hasil.stdout.split('@@')]
+
+
+def perintah_node(node, router):
+    """Baris perintah ip yang memulihkan node. Di router hanya tunnel 6in4 dan rutenya."""
+    intfs, rute4, rute6, tunnel = _ip(node)
+    baris = []
+    if router:
+        tunnel = {t['ifname']: t for t in tunnel if t['mode'] == 'ipv6/ip' and t['ifname'] != 'sit0'}
+        intfs = [i for i in intfs if i['ifname'] in tunnel]
+        baris += [f"tunnel add {t['ifname']} mode sit local {t['local']} remote {t['remote']} "
+                  f"ttl {t.get('ttl', 'inherit')}" for t in tunnel.values()]
+    else:
+        intfs = [i for i in intfs if i['ifname'] != 'lo' and i.get('link_type') == 'ether']
+        baris += [f"addr flush dev {i['ifname']} scope global" for i in intfs]
+    nama = {i['ifname'] for i in intfs}
+    for i in intfs:
+        if 'UP' in i['flags']:
+            baris.append(f"link set {i['ifname']} up")
+        baris += [f"addr replace {a['local']}/{a['prefixlen']} dev {i['ifname']}"
+                  + (' nodad' if a['family'] == 'inet6' else '')
+                  for a in i['addr_info'] if a['scope'] == 'global']
+    # Rute buatan FRR memiliki protocol; rute dari perintah ip tidak.
+    # shortcut: rute multipath (nexthops) di host dilewati, tambahkan bila modul memakainya.
+    rute = [(r, asal) for daftar, asal in ((rute4, '0.0.0.0/0'), (rute6, '::/0')) for r in daftar
+            if 'protocol' not in r and r.get('dev') in nama]
+    for r, asal in sorted(rute, key=lambda pasangan: 'gateway' in pasangan[0]):
+        baris.append(' '.join(['route replace', asal if r['dst'] == 'default' else r['dst'],
+                               *(f'{kata} {r[kunci]}' for kata, kunci in
+                                 (('via', 'gateway'), ('dev', 'dev'), ('src', 'prefsrc'), ('metric', 'metric'))
+                                 if kunci in r),
+                               *(['onlink'] if 'onlink' in r['flags'] else [])]))
+    return baris
 
 
 class LabNet(mnIPLab):
@@ -68,6 +122,9 @@ class LabNet(mnIPLab):
         self.akses = []  # (interface switch, VLAN)
         self.konfigurasi_awal = {}  # router -> isi frr.conf yang selalu dimuat ulang
         self.perintah_awal = []  # (node, perintah shell)
+        self.simpan_perangkat = False  # simpan host, VLAN, dan tunnel bersama Config Copy
+        self._berhenti = threading.Event()
+        self._penyimpan = None
 
     def start(self):
         try:
@@ -101,6 +158,72 @@ class LabNet(mnIPLab):
                 *(('--', 'set', 'port', sini, f'tag={vlan}') if vlan else ()))
             if hasil.returncode:
                 raise ConfigurationError(f'Gagal menyambungkan {switch}: {hasil.stderr.strip()}')
+        # Di CLI Mode tidak ada Config Copy, jadi tidak ada yang disimpan.
+        if self.simpan_perangkat and self.config_copy_dir:
+            self._pulihkan()
+            # Baru dibuat setelah pemulihan, supaya keadaan kosong tidak menimpa simpanan.
+            self._penyimpan = threading.Thread(target=self._simpan_berkala, daemon=True)
+            self._penyimpan.start()
+
+    def stop(self):
+        if self._penyimpan:
+            self._berhenti.set()
+            self._penyimpan.join()
+            self._penyimpan = None
+            self._simpan()
+        super().stop()
+
+    def _simpan_berkala(self):
+        while not self._berhenti.wait(JEDA_SIMPAN):
+            self._simpan()
+
+    def keadaan(self):
+        """Keadaan host, tunnel, dan VLAN yang tidak disimpan oleh FRR."""
+        port = {}
+        for nama in SWITCHES:
+            hasil = subprocess.run(
+                ['ovs-vsctl', '--timeout=5', '--format=json', '--data=json', '--columns=name,tag,trunks',
+                 'list', 'port', *_ovs('list-ports', self.bridge_name(nama)).stdout.split()],
+                capture_output=True, text=True, check=True)
+            for intf, tag, trunks in json.loads(hasil.stdout)['data']:
+                trunks = trunks[1] if isinstance(trunks, list) else [trunks]
+                tag = None if isinstance(tag, list) else tag
+                if trunks or tag is not None:
+                    port[intf.removeprefix(f'{self.lab_key}-')] = {'tag': tag, 'trunks': trunks}
+        return {'node': {n.name: perintah_node(n, n.name in ROUTERS) for n in self.hosts}, 'port': port}
+
+    def _simpan(self):
+        tujuan = Path(self.config_copy_dir, BERKAS_PERANGKAT)
+        try:
+            sementara = tujuan.with_suffix('.tmp')
+            sementara.write_text(json.dumps(self.keadaan(), indent=1))
+            os.replace(sementara, tujuan)
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
+            warn(f'*** Gagal menyimpan host, VLAN, dan tunnel: {e}\n')
+
+    def _pulihkan(self):
+        berkas = Path(self.config_copy_dir, BERKAS_PERANGKAT)
+        if not berkas.exists():
+            return
+        gagal = []
+        try:
+            simpanan = json.loads(berkas.read_text())
+            for nama, baris in simpanan['node'].items():
+                if baris and (galat := _ip(self[nama], baris)):
+                    gagal.append(f'{nama}: {galat}')
+            for port, vlan in simpanan['port'].items():
+                switch, intf = self[port.rsplit('-', 1)[0]], f'{self.lab_key}-{port}'
+                if vlan['trunks']:
+                    switch.set_trunk(intf, vlan['trunks'], native=vlan['tag'])
+                else:
+                    switch.set_access(intf, vlan['tag'])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as e:
+            gagal.append(f'{type(e).__name__}: {e}')
+        if gagal:
+            # Simpanan berikutnya menimpa berkas ini, jadi versi yang gagal dipasang disisihkan.
+            os.replace(berkas, berkas.with_suffix('.gagal.json'))
+            self.startup_warnings += [f'Pemulihan perangkat, {g}' for g in gagal]
+            warn(f'*** Sebagian perangkat gagal dipulihkan: {gagal}\n')
 
 
 def build_as(x, frr_dir='./frr-config/jarkom-as/%(name)s'):
@@ -111,6 +234,7 @@ def build_as(x, frr_dir='./frr-config/jarkom-as/%(name)s'):
         frr_dir: Pola direktori konfigurasi FRR awal tiap router.
     """
     net = LabNet(f'as{x}', autoSetMacs=True)
+    net.simpan_perangkat = True
 
     info('*** Router dan host langsung\n')
     routers = {}

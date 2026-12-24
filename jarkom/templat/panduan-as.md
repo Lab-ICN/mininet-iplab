@@ -68,5 +68,9 @@ Unduh sebelum Lab dihentikan, karena rekamannya ikut terhapus.
 
 ### Menyimpan pekerjaan
 
-Di router, jalankan `write memory` dalam `vtysh`. Alamat dan rute host, VLAN
-pada switch, serta tunnel **hilang** saat Lab dihentikan. Catat perintahnya.
+- **Router:** jalankan `write memory` dalam `vtysh`. Tanpa itu, perubahan di `vtysh` hilang
+  saat Lab dihentikan.
+- **Host, VLAN, dan tunnel 6in4:** tersimpan otomatis setiap menit dan saat Lab
+  dihentikan, lalu dipasang lagi saat Lab dinyalakan. Konfigurasi yang keliru ikut
+  tersimpan, jadi perbaiki sebelum berhenti.
+- **Start clean** menghapus semua simpanan, termasuk konfigurasi router.
