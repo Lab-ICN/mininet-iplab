@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from jarkom_kelas import IXP, KELAS, KELOMPOK, SIMULASI, antar_as, hubungan, tujuan_ixp
+from jarkom_kelas import IXP, KELAS, KELOMPOK, SIMULASI, WEB_AS, antar_as, hubungan, tujuan_ixp
 from mininet.log import info
 from mniplab import mnIPLab
 from mniplab.errors import ConfigurationError
@@ -67,6 +67,7 @@ class LabNet(mnIPLab):
         self.bersama = []  # (nama switch, bridge bersama, VLAN pemisah atau None)
         self.akses = []  # (interface switch, VLAN)
         self.konfigurasi_awal = {}  # router -> isi frr.conf yang selalu dimuat ulang
+        self.perintah_awal = []  # (node, perintah shell)
 
     def start(self):
         try:
@@ -85,6 +86,8 @@ class LabNet(mnIPLab):
                 berkas.write(isi)
                 berkas.flush()
                 self[router].cmd(f'vtysh -f {berkas.name}')
+        for node, perintah in self.perintah_awal:
+            self[node].cmd(perintah)
         for intf, vlan in self.akses:
             intf.node.set_access(intf, vlan)
         for switch, bridge, vlan in self.bersama:
@@ -174,6 +177,12 @@ def build_internet():
         net.addLink(router[n], host, intfName1='host', intfName2=f'AS{n}router',
                     params2={'ip': f'{n}.101.0.1/24'})
         net.konfigurasi_awal[f'AS{n}'] = simulasi_conf(n)
+    skrip = Path(__file__).resolve().parents[1] / 'jarkom/praktikum/web-server.py'
+    net.perintah_awal = [
+        # Tanpa ini, capture menampilkan segmen TCP gabungan yang melebihi MTU.
+        (f'AS{WEB_AS}-host', f'ethtool -K AS{WEB_AS}router tso off gso off'),
+        (f'AS{WEB_AS}-host', f'python3 {skrip} {WEB_AS}.101.0.1 >/dev/null 2>&1 &'),
+    ]
     for i in IXP:
         switch[i] = net.addSwitch(f'IXP{i}')
         net.addLink(net.addRouter(f'RS{i}', proto='BGP'), switch[i], intfName1=f'ixp_{i}', **L2_LINK)

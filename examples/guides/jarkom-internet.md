@@ -7,6 +7,8 @@ terkonfigurasi, dan konfigurasinya dibuat ulang setiap Lab dimulai.
 Switch `AS3`, `AS4`, `AS13`, `AS14` mewakili AS milik kelompok, yang berjalan di Lab masing-masing. Link
 langsung antar-kelompok tidak tampil di sini. Jangan ubah VLAN pada switch itu.
 
+`AS2-host` (`2.101.0.1`) menjalankan server web untuk Modul 11.
+
 Terminal router di sini dapat dipakai sebagai looking glass, misalnya di `AS1`:
 
 - `vtysh -c 'show bgp summary'`

@@ -58,6 +58,26 @@ path, sehingga sesi dari CHUR membutuhkan `no neighbor 180.M.0.M enforce-first-a
 | S2 (TCS) | BELL | S3 | H10-S2 | H20-S2 |
 | S3 (TCS) | S2 | H10-S3 | H20-S3 | - |
 
+### Transport dan Application Layer
+
+Skrip ada di `/mininet-iplab/jarkom/praktikum/` dan dijalankan dari Terminal host.
+Nyalakan server lebih dahulu. Contoh dengan server di BASE-host dan klien di OLTE-host:
+
+| Protokol | Server (BASE-host) | Klien (OLTE-host) |
+|---|---|---|
+| TCP, port 15151 | `python3 /mininet-iplab/jarkom/praktikum/tcp-server.py 4.104.0.1` | `python3 /mininet-iplab/jarkom/praktikum/tcp-client.py 4.104.0.1` |
+| UDP, port 16161 | `python3 /mininet-iplab/jarkom/praktikum/udp-server.py 4.104.0.1` | `python3 /mininet-iplab/jarkom/praktikum/udp-client.py 4.104.0.1` |
+
+Server web berada di `2.101.0.1`, di luar AS Anda, jadi eBGP harus sudah berjalan:
+
+- `curl http://2.101.0.1/private/protected.html`
+- `curl -u student:root http://2.101.0.1/private/protected.html`
+- `curl -o bigfile.html http://2.101.0.1/bigfile.html`
+
+Untuk merekam paket, klik host, pilih **Packet Capture**, lalu pilih interface-nya.
+Jalankan percobaan, kemudian tekan **Download pcap** dan buka berkasnya di Wireshark.
+Unduh sebelum Lab dihentikan, karena rekamannya ikut terhapus.
+
 ### Menyimpan pekerjaan
 
 Di router, jalankan `write memory` dalam `vtysh`. Alamat dan rute host, VLAN

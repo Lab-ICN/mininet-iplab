@@ -17,7 +17,7 @@ SUMBER = HERE / 'iplab' if (HERE / 'iplab').is_dir() else HERE.parent
 sys.path.insert(0, str(SUMBER / 'examples'))
 sys.dont_write_bytecode = True
 
-from jarkom_kelas import IXP, KELOMPOK, SEMUA_AS, SIMULASI, antar_as, periksa  # noqa: E402
+from jarkom_kelas import IXP, KELOMPOK, SEMUA_AS, SIMULASI, WEB_AS, antar_as, periksa  # noqa: E402
 
 # Posisi node lawan di dekat router border, dalam gambar Lab kelompok.
 TEPI = {'BASE': (295, 95), 'ZURI': (731, 255), 'BERN': (385, 600),
@@ -56,6 +56,8 @@ terkonfigurasi, dan konfigurasinya dibuat ulang setiap Lab dimulai.
 Switch @SWITCH@ mewakili AS milik kelompok, yang berjalan di Lab masing-masing. Link
 langsung antar-kelompok tidak tampil di sini. Jangan ubah VLAN pada switch itu.
 
+`AS@WEB_AS@-host` (`@WEB_AS@.101.0.1`) menjalankan server web untuk Modul 11.
+
 Terminal router di sini dapat dipakai sebagai looking glass, misalnya di `AS1`:
 
 - `vtysh -c 'show bgp summary'`
@@ -84,6 +86,7 @@ def main(target):
     layout = json.loads((HERE / 'templat/layout-as.json').read_text(encoding='utf-8'))
     seed = sorted(p.relative_to(SUMBER).as_posix()
                   for p in (SUMBER / 'frr-config/jarkom-as').glob('*/frr.conf'))
+    panduan = panduan.replace('@WEB@', f'{WEB_AS}.101.0.1')
     entries = []
 
     def daftarkan(id_, nama, deskripsi, posisi, isi_panduan, **lain):
@@ -117,7 +120,7 @@ def main(target):
         posisi |= {f'IXP{i}': peta[i], f'RS{i}': (peta[i][0], peta[i][1] + (-90 if peta[i][1] < 480 else 90))}
     daftarkan('jarkom-internet', 'Jarkom TIF: Internet',
               'Tier1, Stub, dan semua IXP yang terhubung ke Lab kelompok. Dijalankan oleh pengajar.', posisi,
-              PANDUAN_INTERNET.replace('@SWITCH@', ', '.join(f'`AS{x}`' for x in KELOMPOK)),
+              PANDUAN_INTERNET.replace('@SWITCH@', ', '.join(f'`AS{x}`' for x in KELOMPOK)).replace('@WEB_AS@', str(WEB_AS)),
               protocols=['BGP'], persistent_config=False)
 
     lama = json.loads(katalog.read_text(encoding='utf-8'))

@@ -12,6 +12,9 @@ KELOMPOK = KELAS['kelompok']
 SEMUA_AS = [n for region in KELAS['region'] for n in region]
 SIMULASI = [n for n in SEMUA_AS if n not in KELOMPOK]
 
+# AS simulasi yang host-nya menjalankan server web Modul 11.
+WEB_AS = 2
+
 # Router border tiap kelompok. Nomor AS lebih kecil menempati router pertama.
 BORDER = {'provider': ('BASE', 'ZURI'), 'peer': ('BERN',), 'customer': ('BELL', 'LAUS'), 'ixp': ('CHUR',)}
 
@@ -51,6 +54,7 @@ def periksa():
     for n in SEMUA_AS:
         # 127 loopback, 179 eBGP, 180 IXP, 198 DNS.
         assert 1 <= n <= 223 and n not in (127, 179, 180, 198) and n not in IXP, f'AS {n} tidak dapat dipakai'
+    assert WEB_AS in SIMULASI, f'AS {WEB_AS} (server web) harus AS simulasi'
     pasangan = [frozenset(p) for p in KELAS['provider_customer'] + KELAS['peer']]
     assert len(set(pasangan)) == len(pasangan), 'hubungan ganda'
     dipakai = {n for p in pasangan for n in p}.union(KELOMPOK, *IXP.values())
