@@ -8,6 +8,7 @@ import fcntl
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -55,6 +56,30 @@ def layanan(x):
         ('MEASUREMENT', 'LAUS', 'measurement', f'{x}.0.199'),
         ('DNS', 'BELL', 'dns', f'198.{x}.0'),
     ]
+
+
+def nama_dns():
+    """Isi berkas hosts untuk node DNS: router.groupN, host.router.groupN, dan layanan semua AS."""
+    baris = []
+    for x in KELOMPOK:
+        milik = {r: [f'{x}.{150 + y}.0.1', f'{x}.{100 + y}.0.2'] for r, y in ROUTERS.items()}
+        for k, (a, b) in enumerate(LINKS, 1):
+            milik[a].append(f'{x}.0.{k}.1')
+            milik[b].append(f'{x}.0.{k}.2')
+        for nama, r, _, subnet in layanan(x):
+            milik[r].append(f'{subnet}.1')
+            baris.append(f'{subnet}.2 {nama.lower()}.group{x}')
+        for r, _, _, alamat, _, _ in antar_as(x):
+            milik[r].append(alamat)
+        for r, daftar in milik.items():
+            baris += [f'{a} {r.lower()}.group{x}' for a in daftar]
+            baris.append(f'{x}.{100 + ROUTERS[r]}.0.1 host.{r.lower()}.group{x}')
+    for n in SIMULASI:
+        baris += [f'{a} as{n}.group{n}' for a in
+                  (f'{n}.151.0.1', f'{n}.101.0.2', *(h[2] for h in hubungan(n)))]
+        baris.append(f'{n}.101.0.1 host.as{n}.group{n} measurement.group{n}')
+    baris += [f'180.{i}.0.{i} rs{i}.ixp{i}' for i in IXP]
+    return '\n'.join(baris) + '\n'
 
 
 def _ovs(*args):
@@ -122,6 +147,8 @@ class LabNet(mnIPLab):
         self.akses = []  # (interface switch, VLAN)
         self.konfigurasi_awal = {}  # router -> isi frr.conf yang selalu dimuat ulang
         self.perintah_awal = []  # (node, perintah shell)
+        self.layanan = {}  # http dan ukur: {node: AS}, dns: node
+        self._pelayan = None
         self.simpan_perangkat = False  # simpan host, VLAN, dan tunnel bersama Config Copy
         self._berhenti = threading.Event()
         self._penyimpan = None
@@ -164,8 +191,25 @@ class LabNet(mnIPLab):
             # Baru dibuat setelah pemulihan, supaya keadaan kosong tidak menimpa simpanan.
             self._penyimpan = threading.Thread(target=self._simpan_berkala, daemon=True)
             self._penyimpan.start()
+        if self.layanan:
+            self._layani()
+
+    def _layani(self):
+        atur = {kunci: [(n, self[node].pid) for node, n in self.layanan[kunci].items()] for kunci in ('http', 'ukur')}
+        if 'dns' in self.layanan:
+            atur |= {'dns': self[self.layanan['dns']].pid, 'nama': nama_dns()}
+        # pdeathsig: layanan ikut mati bila proses Lab mati mendadak.
+        self._pelayan = subprocess.Popen(
+            ['setpriv', '--pdeathsig', 'TERM', sys.executable, Path(__file__).with_name('jarkom_layanan.py')],
+            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True)
+        self._pelayan.stdin.write(json.dumps(atur))
+        self._pelayan.stdin.close()
 
     def stop(self):
+        if self._pelayan:
+            self._pelayan.kill()
+            self._pelayan.wait()
+            self._pelayan = None
         if self._penyimpan:
             self._berhenti.set()
             self._penyimpan.join()
@@ -235,13 +279,15 @@ def build_as(x, frr_dir='./frr-config/jarkom-as/%(name)s'):
     """
     net = LabNet(f'as{x}', autoSetMacs=True)
     net.simpan_perangkat = True
+    net.layanan = {'http': {'MATRIX': x, 'MEASUREMENT': x}, 'ukur': {'MATRIX': x}, 'dns': 'DNS'}
+    dns = [f'198.{x}.0.2']
 
     info('*** Router dan host langsung\n')
     routers = {}
     for name in ROUTERS:
         routers[name] = net.addRouter(name, proto='OSPF,BGP', frr_dir=frr_dir)
     for name, router in routers.items():
-        host = net.addHost(f'{name}-host')
+        host = net.addHost(f'{name}-host', nameservers=dns)
         net.addLink(router, host, intfName1='host', intfName2=f'{name}router')
 
     info('*** Link internal\n')
@@ -251,7 +297,7 @@ def build_as(x, frr_dir='./frr-config/jarkom-as/%(name)s'):
 
     info('*** Node layanan\n')
     for name, router, intf, subnet in layanan(x):
-        node = net.addHost(name, defaultRoute=f'via {subnet}.1')
+        node = net.addHost(name, defaultRoute=f'via {subnet}.1', nameservers=dns)
         # MEASUREMENT-eth0 melewati batas 15 karakter nama interface Linux.
         net.addLink(routers[router], node, intfName1=intf, intfName2=f'{router}router',
                     params2={'ip': f'{subnet}.2/24'})
@@ -269,7 +315,7 @@ def build_as(x, frr_dir='./frr-config/jarkom-as/%(name)s'):
         net.addLink(switches[a], switches[b], **L2_LINK)
     for switch in SWITCHES:
         for vlan in VLANS:
-            host = net.addHost(f'H{vlan}-{switch}')
+            host = net.addHost(f'H{vlan}-{switch}', nameservers=dns)
             net.addLink(host, switches[switch], intfName1=f'port_{switch}', **L2_LINK)
 
     info('*** Sambungan antar-AS\n')
@@ -294,6 +340,8 @@ def build_internet():
     diteruskan ke Lab kelompok itu. Konfigurasi selalu dibuat ulang saat Lab mulai.
     """
     net = LabNet('sim')
+    host_sim = {f'AS{n}-host': n for n in SIMULASI}
+    net.layanan = {'http': host_sim, 'ukur': host_sim}
     router, switch = {}, {}
     for n in SIMULASI:
         router[n] = net.addRouter(f'AS{n}', proto='BGP')

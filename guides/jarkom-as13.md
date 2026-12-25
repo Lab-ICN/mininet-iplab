@@ -78,6 +78,23 @@ Untuk merekam paket, klik host, pilih **Packet Capture**, lalu pilih interface-n
 Jalankan percobaan, kemudian tekan **Download pcap** dan buka berkasnya di Wireshark.
 Unduh sebelum Lab dihentikan, karena rekamannya ikut terhapus.
 
+### DNS, Matrix, dan Measurement
+
+Ketiganya menyala otomatis, tetapi baru terjangkau setelah interface `dns`, `matrix`, dan
+`measurement` diberi alamat dan ikut OSPF area 0. Untuk DNS, `198.13.0.0/24` harus ikut
+diiklankan BELL karena berada di luar `13.0.0.0/8`. Jalankan dari host mana pun:
+
+| Layanan | Perintah | Kegunaan |
+|---|---|---|
+| DNS | `dig +short zuri.group13` | Semua alamat router ZURI. Host-nya `host.zuri.group13` |
+| Matrix | `curl matrix.group13:8080/matrix` | Tabel AS mana yang bisa menjangkau AS mana, diperbarui tiap 30 detik |
+| Measurement | `curl measurement.group1:8080/traceroute/13.101.0.1` | Traceroute dari AS 1 ke AS Anda. Ganti angka 1 dengan nomor AS lain |
+
+Matrix menguji `N.107.0.1` di AS kelompok dan `N.101.0.1` di AS lainnya. Bila DNS belum
+terjangkau, pakai alamat langsung: `13.0.198.2` untuk Matrix, `N.0.199.2` untuk Measurement
+AS kelompok, dan `N.101.0.1` untuk Measurement AS lainnya. DNS hanya terjangkau dari dalam AS
+Anda dan hanya dapat dipakai dari host. Di router, pakai alamat IP.
+
 ### Menyimpan pekerjaan
 
 - **Router:** jalankan `write memory` dalam `vtysh`. Tanpa itu, perubahan di `vtysh` hilang
