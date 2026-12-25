@@ -19,3 +19,13 @@ Terminal router di sini dapat dipakai sebagai looking glass, misalnya di `AS1`:
 
 Di Lab ini, AS N menandai rute dengan community `N:10` (dari customer), `N:20` (dari
 peer atau IXP), dan `N:30` (dari provider).
+
+### Mengembalikan pekerjaan kelompok
+
+Bila jadwal cadangan sudah dipasang di server, pekerjaan semua kelompok disalin setiap malam dan
+disimpan 14 hari. Untuk mengembalikannya, hentikan Lab kelompok itu, lalu jalankan di server:
+
+- `bash ~/mininet-iplab/jarkom/cadangan.sh daftar kelompok3`
+- `bash ~/mininet-iplab/jarkom/cadangan.sh pulihkan kelompok3 [NAMA DARI DAFTAR]`
+
+Setelah itu, nyalakan Lab dengan Start biasa, bukan Start clean.
