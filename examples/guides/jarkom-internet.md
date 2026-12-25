@@ -10,7 +10,7 @@ langsung antar-kelompok tidak tampil di sini. Jangan ubah VLAN pada switch itu.
 `AS2-host` (`2.101.0.1`) menjalankan server web untuk Modul 11.
 
 Dari `AS1-host`, `curl localhost:8080/matrix` menampilkan keterjangkauan semua AS, termasuk
-kelompok. Tabel yang sama dapat dibuka di browser pada port `8051`. `curl localhost:8080/traceroute/[IP]` melacak jalur dari AS 1.
+kelompok. Tabel yang sama dan looking glass dapat dibuka di browser pada port `8051`. `curl localhost:8080/traceroute/[IP]` melacak jalur dari AS 1.
 
 Terminal router di sini dapat dipakai sebagai looking glass, misalnya di `AS1`:
 

@@ -147,7 +147,7 @@ class LabNet(mnIPLab):
         self.akses = []  # (interface switch, VLAN)
         self.konfigurasi_awal = {}  # router -> isi frr.conf yang selalu dimuat ulang
         self.perintah_awal = []  # (node, perintah shell)
-        self.layanan = {}  # http dan ukur: {node: AS}, dns: node
+        self.layanan = {}  # http dan ukur: {node: AS}, dns: node, bgp: [router]
         self._pelayan = None
         self.simpan_perangkat = False  # simpan host, VLAN, dan tunnel bersama Config Copy
         self._berhenti = threading.Event()
@@ -196,6 +196,7 @@ class LabNet(mnIPLab):
 
     def _layani(self):
         atur = {kunci: [(n, self[node].pid) for node, n in self.layanan[kunci].items()] for kunci in ('http', 'ukur')}
+        atur['bgp'] = [(node, self[node].pid) for node in self.layanan.get('bgp', ())]
         if 'dns' in self.layanan:
             atur |= {'dns': self[self.layanan['dns']].pid, 'nama': nama_dns()}
         # pdeathsig: layanan ikut mati bila proses Lab mati mendadak.
@@ -341,7 +342,7 @@ def build_internet():
     """
     net = LabNet('sim')
     host_sim = {f'AS{n}-host': n for n in SIMULASI}
-    net.layanan = {'http': host_sim, 'ukur': host_sim}
+    net.layanan = {'http': host_sim, 'ukur': host_sim, 'bgp': [f'AS{n}' for n in SIMULASI] + [f'RS{i}' for i in IXP]}
     router, switch = {}, {}
     for n in SIMULASI:
         router[n] = net.addRouter(f'AS{n}', proto='BGP')

@@ -23,6 +23,7 @@ PORT = 8080
 JEDA = 30  # detik antar-pengukuran matrix
 # Dibaca bersama oleh semua Lab di kontainer, jadi matrix tetap tampil saat jaringan putus.
 HASIL = Path('/tmp/jarkom-matrix')
+PERINTAH_BGP = ('show bgp ipv4 unicast', 'show bgp summary', 'show bgp ipv4 unicast detail')
 BANTUAN = f'''Jarkom TIF, layanan pengukuran
 
 /matrix            tabel keterjangkauan antar-AS, diperbarui tiap {JEDA} detik
@@ -40,19 +41,34 @@ def di_node(pid, *perintah):
     return ['nsenter', '-t', str(pid), '-n', *perintah]
 
 
+def simpan(nama, isi):
+    sementara = HASIL / f'{nama}.tmp'
+    sementara.write_text(json.dumps(isi))
+    os.replace(sementara, HASIL / f'{nama}.json')
+
+
+def rekam_bgp(router):
+    """Salin tabel BGP tiap router untuk looking glass, supaya halaman web tidak menjalankan perintah."""
+    for nama, pid in router:
+        try:
+            simpan(f'bgp-{nama}', [subprocess.run(
+                ['nsenter', '-t', str(pid), '-n', '-m', 'vtysh', '-c', perintah], stdin=subprocess.DEVNULL,
+                capture_output=True, text=True, errors='replace', timeout=10, check=True).stdout for perintah in PERINTAH_BGP])
+        except subprocess.SubprocessError:
+            pass  # hasil lama menjadi basi, dan halaman menampilkannya sebagai tidak menyala
+
+
 def ukur(n, pid):
     alamat = ' '.join(target(m) for m in SEMUA_AS)
     hasil = subprocess.run(di_node(pid, 'sh', '-c', f'for t in {alamat}; do '
                                    'ping -c 2 -i 0.3 -W 1 -q $t >/dev/null 2>&1 && echo $t & done; wait'),
                            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
-    sementara = HASIL / f'{n}.tmp'
-    sementara.write_text(json.dumps(hasil.stdout.split()))
-    os.replace(sementara, HASIL / f'{n}.json')
+    simpan(n, hasil.stdout.split())
 
 
-def hasil_ukur(n):
-    """Alamat yang terjangkau dari AS n, atau None bila Lab-nya tidak lagi melapor."""
-    berkas = HASIL / f'{n}.json'
+def hasil_ukur(nama):
+    """Isi terakhir dari simpan(nama), atau None bila Lab-nya tidak lagi melapor."""
+    berkas = HASIL / f'{nama}.json'
     try:
         return json.loads(berkas.read_text()) if time.time() - berkas.stat().st_mtime < 3 * JEDA else None
     except (OSError, ValueError):
@@ -138,6 +154,7 @@ def main(atur):
     while True:
         for n, pid in atur['ukur']:
             threading.Thread(target=ukur, args=(n, pid), daemon=True).start()
+        threading.Thread(target=rekam_bgp, args=(atur['bgp'],), daemon=True).start()
         time.sleep(JEDA)
 
 

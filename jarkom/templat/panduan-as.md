@@ -79,6 +79,8 @@ diiklankan BELL karena berada di luar `@X@.0.0.0/8`. Jalankan dari host mana pun
 | Measurement | `curl measurement.group1:8080/traceroute/@X@.101.0.1` | Traceroute dari AS 1 ke AS Anda. Ganti angka 1 dengan nomor AS lain |
 
 Matrix juga dapat dibuka di browser: pakai alamat web lab ini dengan port `8051`, tanpa login.
+Di sana ada juga **looking glass**, yaitu tabel BGP AS di luar kelompok dan route server IXP.
+Pakai untuk memeriksa apakah rute AS Anda diterima, dan lewat jalur mana.
 
 Matrix menguji `N.107.0.1` di AS kelompok dan `N.101.0.1` di AS lainnya. Bila DNS belum
 terjangkau, pakai alamat langsung: `@X@.0.198.2` untuk Matrix, `N.0.199.2` untuk Measurement
