@@ -13,7 +13,7 @@ bash ~/mininet-iplab/jarkom/siapkan-vm.sh
 ```
 
 Skrip memasang Docker bila belum ada, membangun image, membuat akun dengan password acak,
-menyalakan web, dan menjadwalkan cadangan malam. Skrip aman dijalankan ulang.
+menyalakan web, serta menjadwalkan cadangan malam dan penyalaan lab setelah reboot. Skrip aman dijalankan ulang.
 
 Image yang dibangun hari ini bisa memuat versi FRR yang lebih baru daripada VM lama. Supaya semua VM
 memakai versi yang sama, salin image dari VM lama lebih dulu. Skrip akan memakainya:
@@ -32,10 +32,14 @@ echo '{"default-address-pools": [{"base": "10.10.0.0/16", "size": 24}]}' | sudo 
 
 ## Setelah VM menyala
 
-1. Akun `admin` menyalakan Lab `Jarkom TIF: Internet`.
-2. Tiap kelompok menyalakan Lab AS-nya.
+Lab pengajar dan semua Lab kelompok menyala sendiri setelah VM reboot. Hasilnya tercatat di `~/nyalakan-lab.log`.
+Setelah pemasangan pertama, atau bila hanya kontainernya yang dinyalakan ulang, jalankan sendiri:
 
-Ulangi keduanya setiap VM selesai reboot. Mengembalikan pekerjaan kelompok dari cadangan: lihat `cadangan.sh`.
+```bash
+bash ~/mininet-iplab/jarkom/nyalakan-lab.sh
+```
+
+Lab yang sudah menyala dilewati. Mengembalikan pekerjaan kelompok dari cadangan: lihat `cadangan.sh`.
 
 ## Mengganti AS kelompok
 

@@ -121,10 +121,21 @@ else
   echo "Terpasang, tiap 02.00 WIB"
 fi
 
+langkah "Lab menyala sendiri setelah reboot"
+if crontab -l 2> /dev/null | grep -q 'jarkom/nyalakan-lab.sh'; then
+  echo "Jadwal sudah ada, tidak diubah"
+else
+  { crontab -l 2> /dev/null || true
+    echo "# Nyalakan Lab pengajar dan semua Lab kelompok setelah VM menyala"
+    echo "@reboot bash \"$PWD/jarkom/nyalakan-lab.sh\" >> \"\$HOME/nyalakan-lab.log\" 2>&1"
+  } | crontab -
+  echo "Terpasang"
+fi
+
 alamat=$(ip -4 route get 192.0.2.1 2> /dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)
 langkah "Selesai"
 echo "Web lab : http://${alamat:-ALAMAT-VM}:8050"
 echo "Matrix  : http://${alamat:-ALAMAT-VM}:8051"
 echo "Password: grep USERS $PWD/.env"
-id -nG | grep -qw docker || echo "Keluar lalu masuk lagi sebelum menjalankan cadangan.sh, supaya grup docker aktif."
-echo "Berikutnya, masuk sebagai admin dan nyalakan Lab 'Jarkom TIF: Internet'."
+id -nG | grep -qw docker || echo "Keluar lalu masuk lagi sebelum menjalankan cadangan.sh dan nyalakan-lab.sh, supaya grup docker aktif."
+echo "Berikutnya, nyalakan semua Lab: bash $PWD/jarkom/nyalakan-lab.sh"
