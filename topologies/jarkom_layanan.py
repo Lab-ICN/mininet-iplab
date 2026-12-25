@@ -22,7 +22,7 @@ from jarkom_kelas import KELOMPOK, SEMUA_AS
 PORT = 8080
 JEDA = 30  # detik antar-pengukuran matrix
 # Dibaca bersama oleh semua Lab di kontainer, jadi matrix tetap tampil saat jaringan putus.
-HASIL = Path(tempfile.gettempdir(), 'jarkom-matrix')
+HASIL = Path('/tmp/jarkom-matrix')
 BANTUAN = f'''Jarkom TIF, layanan pengukuran
 
 /matrix            tabel keterjangkauan antar-AS, diperbarui tiap {JEDA} detik
@@ -50,16 +50,20 @@ def ukur(n, pid):
     os.replace(sementara, HASIL / f'{n}.json')
 
 
+def hasil_ukur(n):
+    """Alamat yang terjangkau dari AS n, atau None bila Lab-nya tidak lagi melapor."""
+    berkas = HASIL / f'{n}.json'
+    try:
+        return json.loads(berkas.read_text()) if time.time() - berkas.stat().st_mtime < 3 * JEDA else None
+    except (OSError, ValueError):
+        return None
+
+
 def matrix():
     baris = ['Baris = AS asal, kolom = AS tujuan', '+ terjangkau   . tidak terjangkau   ? Lab asal tidak menyala', '',
              '      ' + ''.join(f'{m:>4}' for m in SEMUA_AS)]
     for n in SEMUA_AS:
-        try:
-            berkas = HASIL / f'{n}.json'
-            segar = time.time() - berkas.stat().st_mtime < 3 * JEDA
-            bisa = json.loads(berkas.read_text()) if segar else None
-        except (OSError, ValueError):
-            bisa = None
+        bisa = hasil_ukur(n)
         baris.append(f'AS{n:>3} ' + ''.join(
             f"{'?' if bisa is None else '+' if target(m) in bisa else '.':>4}" for m in SEMUA_AS))
     return '\n'.join(baris) + '\n'

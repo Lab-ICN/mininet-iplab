@@ -5,3 +5,28 @@ services:
     # Database switch dimulai kosong, agar sisa mati listrik tidak dianggap Lab yang masih menyala.
     tmpfs:
       - /etc/openvswitch
+    volumes:
+      - matrix:/tmp/jarkom-matrix
+
+  # Halaman Matrix untuk browser, tanpa login. Hanya diberi folder yang dibacanya, tanpa .env.
+  matrix:
+    image: mininet-iplab:latest
+    container_name: jarkom-matrix
+    init: true
+    entrypoint: ["python3", "/mininet-iplab/topologies/jarkom_matrix.py"]
+    user: nobody
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 128m
+    volumes:
+      - ./topologies:/mininet-iplab/topologies:ro
+      - ./classes:/mininet-iplab/classes:ro
+      - matrix:/tmp/jarkom-matrix:ro
+    ports:
+      - "8051:8051"
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+
+volumes:
+  matrix:

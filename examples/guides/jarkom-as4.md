@@ -90,6 +90,8 @@ diiklankan BELL karena berada di luar `4.0.0.0/8`. Jalankan dari host mana pun:
 | Matrix | `curl matrix.group4:8080/matrix` | Tabel AS mana yang bisa menjangkau AS mana, diperbarui tiap 30 detik |
 | Measurement | `curl measurement.group1:8080/traceroute/4.101.0.1` | Traceroute dari AS 1 ke AS Anda. Ganti angka 1 dengan nomor AS lain |
 
+Matrix juga dapat dibuka di browser: pakai alamat web lab ini dengan port `8051`, tanpa login.
+
 Matrix menguji `N.107.0.1` di AS kelompok dan `N.101.0.1` di AS lainnya. Bila DNS belum
 terjangkau, pakai alamat langsung: `4.0.198.2` untuk Matrix, `N.0.199.2` untuk Measurement
 AS kelompok, dan `N.101.0.1` untuk Measurement AS lainnya. DNS hanya terjangkau dari dalam AS
