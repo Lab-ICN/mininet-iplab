@@ -3,12 +3,16 @@
 Kelompok Anda mengelola AS 14 (X = 14), sebuah Transit AS dengan 8 router. Router,
 host, dan VLAN belum dikonfigurasi. Ikuti modul praktikum untuk mengisinya.
 
+### Sambungan ke Lab lain
+
 Provider, customer, dan IXP berada di Lab pengajar dan sudah terkonfigurasi. Peer Anda
 adalah kelompok lain, jadi sesi di BERN baru terbentuk bila mereka sudah mengonfigurasi
 sisinya. Lab yang dituju harus sedang menyala.
 
 Router border punya garis pendek ke luar gambar. Itulah link nyata ke Lab lain, tersambung
 otomatis saat Lab menyala. *Far end down* berarti Lab di seberangnya sedang mati.
+
+### Melihat alamat IP di topologi
 
 Untuk melihat alamat IP di link antar-router dan link ke AS lain, buka menu **View** pada topologi dan
 aktifkan **Node Interfaces**. Alamat muncul dalam waktu sekitar 10 detik: subnet di tengah link dan angka host
@@ -50,10 +54,14 @@ node-nya digeser lebih jauh.
 | LAUS | Customer | `ext_16` | `179.14.16.14/24` | `179.14.16.16` | 16 |
 | CHUR | IXP | `ixp_81` | `180.81.0.14/24` | `180.81.0.81` | 81 |
 
+### Menguji eBGP
+
 AS N mengumumkan `N.0.0.0/8`. Untuk menguji, ping host pertama AS itu, yaitu `N.101.0.1`.
 
 Bila link BERN putus, router lawan baru menyadarinya setelah hold time BGP habis
 (bawaan 180 detik). Percepat dengan `neighbor [alamat-lawan] timers 5 15`.
+
+### Route server IXP
 
 Route server IXP M beralamat `180.M.0.M`. Ia hanya meneruskan rute yang diberi
 community `M:N`, dengan N nomor AS tujuan. Route server tidak menambahkan AS M ke AS
@@ -67,7 +75,7 @@ path, sehingga sesi dari CHUR membutuhkan `no neighbor 180.M.0.M enforce-first-a
 | S2 (TCS) | BELL | S3 | H10-S2 | H20-S2 |
 | S3 (TCS) | S2 | H10-S3 | H20-S3 | - |
 
-### Transport dan Application Layer
+### TCP dan UDP
 
 Skrip ada di `/mininet-iplab/jarkom/praktikum/` dan dijalankan dari Terminal host.
 Nyalakan server lebih dahulu. Contoh dengan server di BASE-host dan klien di OLTE-host:
@@ -77,11 +85,15 @@ Nyalakan server lebih dahulu. Contoh dengan server di BASE-host dan klien di OLT
 | TCP, port 15151 | `python3 /mininet-iplab/jarkom/praktikum/tcp-server.py 14.104.0.1` | `python3 /mininet-iplab/jarkom/praktikum/tcp-client.py 14.104.0.1` |
 | UDP, port 16161 | `python3 /mininet-iplab/jarkom/praktikum/udp-server.py 14.104.0.1` | `python3 /mininet-iplab/jarkom/praktikum/udp-client.py 14.104.0.1` |
 
+### Server web
+
 Server web berada di `2.101.0.1`, di luar AS Anda, jadi eBGP harus sudah berjalan:
 
 - `curl http://2.101.0.1/private/protected.html`
 - `curl -u student:root http://2.101.0.1/private/protected.html`
 - `curl -o bigfile.html http://2.101.0.1/bigfile.html`
+
+### Merekam paket
 
 Untuk merekam paket, klik host, pilih **Packet Capture**, lalu pilih interface-nya.
 Jalankan percobaan, kemudian tekan **Download pcap** dan buka berkasnya di Wireshark.

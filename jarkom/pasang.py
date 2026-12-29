@@ -17,7 +17,8 @@ SUMBER = HERE / 'iplab' if (HERE / 'iplab').is_dir() else HERE.parent
 sys.path.insert(0, str(SUMBER / 'topologies'))
 sys.dont_write_bytecode = True
 
-from jarkom_kelas import IXP, KELOMPOK, SEMUA_AS, SIMULASI, WEB_AS, antar_as, periksa  # noqa: E402
+from guide import panduan  # noqa: E402
+from jarkom_kelas import IXP, KELOMPOK, SEMUA_AS, SIMULASI, WEB_AS, periksa  # noqa: E402
 
 # Gambar Lab pengajar mengikuti topologi tingkat AS (Gambar 1.1 modul).
 PETA = {5: (190, 400), 3: (350, 400), 1: (510, 400), 6: (190, 560), 4: (350, 560), 2: (510, 560),
@@ -72,6 +73,13 @@ Terminal router di sini dapat dipakai sebagai looking glass, misalnya di `AS1`:
 Di Lab ini, AS N menandai rute dengan community `N:10` (dari customer), `N:20` (dari
 peer atau IXP), dan `N:30` (dari provider).
 
+### Mengganti Guide kelompok
+
+Jalankan di server dengan nomor modul 2 sampai 11, atau `lengkap` untuk Guide lengkap. Lab tidak perlu dihentikan,
+dan mahasiswa cukup memuat ulang halaman:
+
+- `python3 ~/mininet-iplab/jarkom/guide.py 3`
+
 ### Mengembalikan pekerjaan kelompok
 
 Bila jadwal cadangan sudah dipasang di server, pekerjaan semua kelompok disalin setiap malam dan
@@ -100,11 +108,9 @@ def main(target):
     examples = target / 'examples'
     salinan = target / 'guides'  # untuk dibaca di GitHub; web membaca examples/guides
     salinan.mkdir(exist_ok=True)
-    panduan = (HERE / 'templat/panduan-as.md').read_text(encoding='utf-8')
     layout = json.loads((HERE / 'templat/layout-as.json').read_text(encoding='utf-8'))
     seed = sorted(p.relative_to(SUMBER).as_posix()
                   for p in (SUMBER / 'frr-config/jarkom-as').glob('*/frr.conf'))
-    panduan = panduan.replace('@WEB@', f'{WEB_AS}.101.0.1')
     entries = []
 
     def daftarkan(id_, nama, deskripsi, posisi, isi_panduan, **lain):
@@ -123,18 +129,11 @@ def main(target):
               protocols=[], persistent_config=False)
 
     for x in KELOMPOK:
-        luar = antar_as(x)
         posisi = {n: (p['x'], p['y']) for n, p in layout.items()}
-        isi = panduan.replace('@X@', str(x))
-        isi = isi.replace('@INTERFACE_LUAR@', ''.join(
-            f"| {r} | `{i}` | {'IXP' if peran == 'ixp' else 'AS'} {n} |\n" for r, peran, i, _, _, n in luar))
-        isi = isi.replace('@ALAMAT_LUAR@', ''.join(
-            f"| {r} | {'IXP' if peran == 'ixp' else peran.capitalize()} | `{i}` | `{a}/24` | `{l}` | {n} |\n"
-            for r, peran, i, a, l, n in luar))
         tulis(examples / f'jarkom-as{x}.py', BERKAS_AS.replace('@X@', str(x)))
         daftarkan(f'jarkom-as{x}', f'Jarkom TIF: AS {x}',
                   f'Transit AS {x}: 8 router, TCW, dan TCS tanpa konfigurasi awal, terhubung ke Tier1, Stub, peer, dan IXP.',
-                  posisi, isi, protocols=['BGP', 'OSPF'], persistent_config=True, assets=seed)
+                  posisi, panduan(x), protocols=['BGP', 'OSPF'], persistent_config=True, assets=seed)
 
     # AS baru tanpa posisi ditaruh berjajar di bawah.
     peta = {n: PETA.get(n, (190 + 90 * i, 900)) for i, n in enumerate([*SEMUA_AS, *IXP])}

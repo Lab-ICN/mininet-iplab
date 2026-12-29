@@ -25,6 +25,13 @@ Terminal router di sini dapat dipakai sebagai looking glass, misalnya di `AS1`:
 Di Lab ini, AS N menandai rute dengan community `N:10` (dari customer), `N:20` (dari
 peer atau IXP), dan `N:30` (dari provider).
 
+### Mengganti Guide kelompok
+
+Jalankan di server dengan nomor modul 2 sampai 11, atau `lengkap` untuk Guide lengkap. Lab tidak perlu dihentikan,
+dan mahasiswa cukup memuat ulang halaman:
+
+- `python3 ~/mininet-iplab/jarkom/guide.py 3`
+
 ### Mengembalikan pekerjaan kelompok
 
 Bila jadwal cadangan sudah dipasang di server, pekerjaan semua kelompok disalin setiap malam dan

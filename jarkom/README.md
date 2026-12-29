@@ -41,6 +41,22 @@ bash ~/mininet-iplab/jarkom/nyalakan-lab.sh
 
 Lab yang sudah menyala dilewati. Mengembalikan pekerjaan kelompok dari cadangan: lihat `cadangan.sh`.
 
+## Mengganti Guide tiap modul
+
+Panel Guide di web bisa diganti sesuai modul yang sedang dikerjakan, dari 2 sampai 11:
+
+```bash
+python3 ~/mininet-iplab/jarkom/guide.py 3
+```
+
+Perintah itu berlaku untuk semua kelompok di VM tersebut dan tidak mengganggu Lab yang menyala. Mahasiswa memuat
+ulang halamannya (F5). Tanpa angka, skrip menampilkan Guide yang sedang aktif. `guide.py lengkap` mengembalikan
+Guide lengkap.
+
+Isi tiap modul ada di `jarkom/templat/modul/`. Baris `@BAGIAN ...@` mengambil bagian berjudul sama dari
+`jarkom/templat/panduan-as.md`. Menjalankan `pasang.py` mengembalikan Guide lengkap, jadi pilih modulnya lagi sesudahnya.
+Di VM yang memakai `git pull`, jalankan `guide.py lengkap` sebelum mengambil kode baru.
+
 ## Sambungan antar-Lab
 
 Link antar-AS dan IXP memakai Cross-connect bawaan Mininet-IPLab, yang disambungkan otomatis saat Lab
