@@ -61,7 +61,7 @@ The main page displays your network topology using an interactive D3.js visualiz
 - **Service badges**: A Node offering a Service carries a badge above it: `DHCP`, `DHCPv6`, or `DHCP · DHCPv6`; `DNS` or `DNS · SECONDARY`; a teal `RESOLVER`; and a stacked `DHCP RELAY` badge listing the Subnets a Relay covers. Selecting a badge (mouse, or focus and `Enter`) opens that Service's panel; the badge's label says what it reveals
 - **Relay Paths**: When a Lab declares a DHCP Relay, the relayed exchange (client Subnet, relaying Router, upstream Service) is drawn as a dashed overlay with a v4/v6 chip at its midpoint. Hover or focus the Relay badge to preview one path; select the Router to pin every path through it, and select a node with no Relay to unpin. A Service in another Lab (the relaying Router has an External Interface) ends the path at an *outside this Lab* marker naming the address and the Interface it is reached through; an address no Node owns, with no External Interface, ends at a warning marker. The marker stays clear of Nodes and badges and above them
 - **Links**: Gray lines representing connections
-- **Layout**: Auto-arranged for readability; drag nodes to reposition
+- **Layout**: Auto-arranged for readability; drag nodes, and the marker or words of an External Interface, to reposition
 - **Zoom**: Scroll to zoom in/out
 
 **Actions**:

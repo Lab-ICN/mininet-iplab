@@ -1397,6 +1397,23 @@ function externalLabelLayout(ex, ey, lineCount) {
         : { anchor: 'middle', x: 0, top: EXTERNAL_LABEL_GAP };
 }
 
+// The shortest stub a move leaves, so its connector stays clear of the Node.
+const EXTERNAL_MIN_LENGTH = EXTERNAL_NODE_RADIUS + EXTERNAL_CONNECTOR_SIZE;
+
+// Moves an External Interface's connector to a point, kept as an offset from its Node so it
+// follows the Node. Like a Node's drag, this is a Personal Layout edit: in memory only.
+function moveExternal(d, x, y) {
+    const node = appState.simulation.nodes().find(n => n.id === d.node);
+    if (!node) return;
+    appState.externalPlaces.set(d.key, { dx: x - node.x, dy: y - node.y });
+    positionExternalInterfaces();
+}
+
+function externalPoint(element) {
+    const stub = d3.select(element).select('.external-stub');
+    return { x: Number(stub.attr('x2')), y: Number(stub.attr('y2')) };
+}
+
 function openExternalCapture(entry) {
     if (appState.networkConsole) appState.networkConsole.openNodeCaptureModal(entry.node);
 }
@@ -1426,13 +1443,19 @@ function renderExternalInterfaces(entries) {
         .append('g')
         .attr('class', 'external-interface')
         .attr('tabindex', '0')
-        .attr('role', 'button');
+        .attr('role', 'button')
+        .call(d3.drag()
+            // A press that barely moves is still a click, which opens the menu or Packet Capture.
+            .clickDistance(4)
+            .subject(function () { return externalPoint(this); })
+            .on('drag', (event, d) => moveExternal(d, event.x, event.y)));
     enter.append('line').attr('class', 'external-stub');
     enter.append('text').attr('class', 'external-stub-label').attr('dy', -5);
     // The marker holds only the connector: its box is centred on the symbol, so a pointer
     // aimed at its centre lands on the symbol. The words are a sibling, placed above it.
     const marker = enter.append('g').attr('class', 'external-marker');
     drawConnector(marker.append('g').attr('class', 'external-connector'));
+    enter.append('rect').attr('class', 'external-words-hit');
     enter.append('text').attr('class', 'external-marker-text');
     enter.append('title');
 
@@ -1461,6 +1484,11 @@ function renderExternalInterfaces(entries) {
                 } else {
                     openExternalCapture(d);
                 }
+            } else if (event.key.startsWith('Arrow')) {
+                event.preventDefault();
+                const { x, y } = externalPoint(event.currentTarget);
+                const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+                moveExternal(d, x + step[0] * NODE_NUDGE_STEP, y + step[1] * NODE_NUDGE_STEP);
             }
         });
 
@@ -1617,15 +1645,18 @@ function positionExternalInterfaces() {
         const uy = node.y - cy;
         const base = Math.hypot(ux, uy) < 1 ? -Math.PI / 2 : Math.atan2(uy, ux);
         if (!anglesOn.has(d.node)) {
-            anglesOn.set(d.node, stubAngles(entries.filter(e => e.node === d.node), node, base, nodes));
+            const automatic = entries.filter(e => e.node === d.node && !appState.externalPlaces.has(e.key));
+            anglesOn.set(d.node, stubAngles(automatic, node, base, nodes));
         }
-        const angle = anglesOn.get(d.node).get(d.key);
+        const place = appState.externalPlaces.get(d.key);
+        const angle = place ? Math.atan2(place.dy, place.dx) : anglesOn.get(d.node).get(d.key);
+        const length = place ? Math.max(Math.hypot(place.dx, place.dy), EXTERNAL_MIN_LENGTH) : EXTERNAL_STUB_LENGTH;
         const ex = Math.cos(angle);
         const ey = Math.sin(angle);
         const x0 = node.x + ex * EXTERNAL_NODE_RADIUS;
         const y0 = node.y + ey * EXTERNAL_NODE_RADIUS;
-        const x1 = node.x + ex * EXTERNAL_STUB_LENGTH;
-        const y1 = node.y + ey * EXTERNAL_STUB_LENGTH;
+        const x1 = node.x + ex * length;
+        const y1 = node.y + ey * length;
         el.select('.external-stub')
             .attr('x1', x0).attr('y1', y0).attr('x2', x1).attr('y2', y1);
         el.select('.external-stub-label')
@@ -1634,7 +1665,12 @@ function positionExternalInterfaces() {
             .attr('transform', `translate(${x1},${y1})`);
         el.select('.external-connector')
             .attr('transform', `rotate(${connectorRotation(x0, y0, x1, y1)})`);
-        const layout = externalLabelLayout(ex, ey, externalStateLines(d).length);
+        const lineCount = externalStateLines(d).length;
+        const layout = externalLabelLayout(ex, ey, lineCount);
+        el.select('.external-words-hit')
+            .attr('x', x1 + layout.x - d.wordsWidth * { start: 0, middle: 0.5, end: 1 }[layout.anchor])
+            .attr('y', y1 + layout.top)
+            .attr('width', d.wordsWidth).attr('height', lineCount * EXTERNAL_LINE_HEIGHT);
         el.select('.external-marker-text')
             .style('text-anchor', layout.anchor)
             .selectAll('tspan')

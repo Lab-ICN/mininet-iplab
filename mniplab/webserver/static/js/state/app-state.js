@@ -30,6 +30,8 @@ export const appState = {
     // Authored Layout for the current lab: the canonical {version, nodes:{id:{x,y}}}
     // fetched fresh from the server on every load. Null when the lab has none.
     authoredLayout: null,
+    // Where the viewer moved External Interfaces: key -> { dx, dy } from the Node's centre.
+    externalPlaces: new Map(),
     groups: [],
     selectedNodes: new Set(),
     selectedGroup: null,

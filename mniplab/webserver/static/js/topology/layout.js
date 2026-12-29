@@ -44,6 +44,11 @@ export async function captureAndSaveLayout() {
             positions[d.id] = { x: d.fx, y: d.fy };
         }
     });
+    // A moved External Interface is saved under "<node>/<interface>", which no Node id matches.
+    appState.externalPlaces.forEach(({ dx, dy }, key) => {
+        const node = positions[key.slice(0, key.indexOf('/'))];
+        if (node) positions[key] = { x: node.x + dx, y: node.y + dy };
+    });
     return saveLayoutToServer(getCurrentLabName(), positions);
 }
 
@@ -54,7 +59,13 @@ export async function captureAndSaveLayout() {
 // per-viewport re-centering is done here. Returns true if at least one node was
 // placed.
 export function applyAuthoredLayout(nodes, authored) {
+    appState.externalPlaces.clear();
     if (!authored || !authored.nodes) return false;
+
+    Object.entries(authored.nodes).forEach(([key, pos]) => {
+        const node = key.includes('/') && authored.nodes[key.slice(0, key.indexOf('/'))];
+        if (node) appState.externalPlaces.set(key, { dx: pos.x - node.x, dy: pos.y - node.y });
+    });
 
     let placed = false;
     nodes.forEach(d => {
@@ -116,6 +127,7 @@ export function fitTopology() {
 export function releaseAllNodes() {
     if (!appState.simulation) return;
 
+    appState.externalPlaces.clear();
     // Unpin all nodes
     appState.simulation.nodes().forEach(d => {
         d.fx = null;

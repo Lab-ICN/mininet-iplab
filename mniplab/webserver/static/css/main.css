@@ -1127,6 +1127,12 @@ input[type="checkbox"] {
     stroke-width: var(--topo-link-stroke);
 }
 
+/* The box behind the words is the larger target to drag an External Interface by. */
+.external-words-hit {
+    fill: none;
+    pointer-events: all;
+}
+
 /* An External Interface's lines: the name in the text colour, the states in the Cross-connects
    page's colours (amber for a far end that is down, as the page's DOWN word). Each is 4.5:1 or
    more on the topology. */
