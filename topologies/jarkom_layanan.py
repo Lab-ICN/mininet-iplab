@@ -1,9 +1,10 @@
-"""Layanan Matrix, Measurement, dan DNS untuk satu Lab. Dijalankan oleh LabNet, bukan manual.
+"""Layanan Matrix, Measurement, DNS, dan pencatatan Cross-connect untuk satu Lab. Dijalankan oleh LabNet, bukan manual.
 
 Satu proses melayani semua node: socket dibuka di dalam network namespace tiap node,
 sehingga RAM yang dipakai jauh lebih kecil daripada satu server per node.
 """
 
+import base64
 import ctypes
 import ipaddress
 import json
@@ -13,6 +14,8 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
@@ -85,6 +88,65 @@ def matrix():
     return '\n'.join(baris) + '\n'
 
 
+def catat_sambungan(sambungan):
+    """Daftarkan sambungan Lab ini ke web, supaya tampil dan bisa diatur di halaman Cross-connects.
+
+    Link-nya sudah tersambung tanpa ini. Bila pencatatan gagal, hanya tampilan web yang kurang.
+    """
+    pengajar = [a.split(':') for a in os.environ.get('MNIPLAB_USERS', '').split(',') if a.endswith(':instructor')]
+    if not pengajar or not sambungan:
+        return
+    api = f"http://127.0.0.1:{os.environ.get('MNIPLAB_PORT', 8050)}/api"
+    kepala = {'Content-Type': 'application/json'}
+
+    def kirim(jalur, isi=None, **tambahan):
+        q = urllib.request.Request(api + jalur, method='POST', headers=kepala | tambahan,
+                                   data=json.dumps(isi).encode() if isi else None)
+        return urllib.request.urlopen(q, timeout=60)
+
+    # Satu permintaan per Cross-connect, karena web membaca konfigurasi semua router pada tiap permintaan.
+    anggota = {}
+    for kunci, node, intf, nama in sambungan:
+        anggota.setdefault(nama, []).append({'key': kunci, 'node': node, 'interface': intf})
+    sisa, batas = list(anggota.items()), time.time() + 300
+    while sisa and time.time() < batas:
+        try:
+            if 'Cookie' not in kepala:
+                akun = base64.b64encode(':'.join(pengajar[0][:2]).encode()).decode()
+                with kirim('/login', Authorization=f'Basic {akun}') as jawab:
+                    kepala['Cookie'] = jawab.headers['Set-Cookie'].split(';')[0]
+            nama, daftar = sisa[0]
+            isi = {'members': daftar}
+            for jalur, badan in ((f'/admin/cross-connects/{nama}/members', isi),
+                                 ('/admin/cross-connects', {'name': nama, **isi})):
+                try:
+                    try:
+                        kirim(jalur, badan).close()
+                    except urllib.error.HTTPError as e:
+                        jawaban = json.loads(e.read() or '{}')
+                        if f'already connected to {nama}' in str(jawaban.get('detail')):
+                            sisa.pop(0)  # permintaan sebelumnya selesai setelah batas waktu
+                            break
+                        ganda = jawaban.get('duplicates') if e.code == 409 else None
+                        if not ganda:
+                            raise
+                        # Alamat atau AS yang salah isi oleh kelompok tetap disambungkan; web memberi tanda DUPLICATE.
+                        kirim(jalur, badan | {'confirm': True, 'seen_duplicates': ganda}).close()
+                    sisa.pop(0)
+                    break
+                except urllib.error.HTTPError as e:
+                    if e.code == 401:
+                        return  # password pengajar sudah diganti lewat web
+                    if e.code != 404:
+                        raise
+            else:
+                time.sleep(2)  # Lab ini belum terdaftar menyala
+        except (OSError, ValueError):
+            # Lab lain bisa membuat Cross-connect yang sama pada saat bersamaan.
+            sisa.append(sisa.pop(0))
+            time.sleep(1)
+
+
 class Layanan(BaseHTTPRequestHandler):
     timeout = 30
 
@@ -129,6 +191,8 @@ class Server(ThreadingHTTPServer):
 
 
 def main(atur):
+    # Sebelum setns: thread baru mewarisi jaringan pembuatnya, dan web ada di jaringan server.
+    threading.Thread(target=catat_sambungan, args=(atur['sambungan'],), daemon=True).start()
     libc = ctypes.CDLL(None, use_errno=True)
     server = []
     for n, pid in atur['http']:

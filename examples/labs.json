@@ -150,7 +150,9 @@
     "name": "Transit ISP Lab",
     "description": "An ISP (AS 64500) whose border Router has an External Interface. Connected to a Transit Customer Lab over a Cross-connect, the two peer over eBGP.",
     "file": "transit-isp-lab.py",
-    "protocols": ["BGP"],
+    "protocols": [
+      "BGP"
+    ],
     "node_count": 3,
     "persistent_config": true,
     "assets": [
@@ -166,7 +168,9 @@
     "name": "Transit Customer Lab",
     "description": "A customer (AS 64510) whose border Router has an External Interface. Connected to a Transit ISP Lab over a Cross-connect, it peers over eBGP with the ISP.",
     "file": "transit-customer-lab.py",
-    "protocols": ["BGP"],
+    "protocols": [
+      "BGP"
+    ],
     "node_count": 2,
     "persistent_config": true,
     "assets": [
@@ -336,7 +340,7 @@
     "name": "Jarkom TIF: AS 3",
     "description": "Transit AS 3: 8 router, TCW, dan TCS tanpa konfigurasi awal, terhubung ke Tier1, Stub, peer, dan IXP.",
     "file": "jarkom-as3.py",
-    "node_count": 34,
+    "node_count": 28,
     "protocols": [
       "BGP",
       "OSPF"
@@ -361,7 +365,7 @@
     "name": "Jarkom TIF: AS 4",
     "description": "Transit AS 4: 8 router, TCW, dan TCS tanpa konfigurasi awal, terhubung ke Tier1, Stub, peer, dan IXP.",
     "file": "jarkom-as4.py",
-    "node_count": 34,
+    "node_count": 28,
     "protocols": [
       "BGP",
       "OSPF"
@@ -386,7 +390,7 @@
     "name": "Jarkom TIF: AS 13",
     "description": "Transit AS 13: 8 router, TCW, dan TCS tanpa konfigurasi awal, terhubung ke Tier1, Stub, peer, dan IXP.",
     "file": "jarkom-as13.py",
-    "node_count": 34,
+    "node_count": 28,
     "protocols": [
       "BGP",
       "OSPF"
@@ -411,7 +415,7 @@
     "name": "Jarkom TIF: AS 14",
     "description": "Transit AS 14: 8 router, TCW, dan TCS tanpa konfigurasi awal, terhubung ke Tier1, Stub, peer, dan IXP.",
     "file": "jarkom-as14.py",
-    "node_count": 34,
+    "node_count": 28,
     "protocols": [
       "BGP",
       "OSPF"
@@ -436,7 +440,7 @@
     "name": "Jarkom TIF: Internet",
     "description": "Tier1, Stub, dan semua IXP yang terhubung ke Lab kelompok. Dijalankan oleh pengajar.",
     "file": "jarkom-internet.py",
-    "node_count": 26,
+    "node_count": 19,
     "protocols": [
       "BGP"
     ],

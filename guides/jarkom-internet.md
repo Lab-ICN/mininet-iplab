@@ -4,8 +4,13 @@ Lab ini milik pengajar dan harus menyala selama kelas memakai eBGP atau IXP. Isi
 AS di luar kelompok (Tier1 dan Stub) serta route server semua IXP. Semuanya sudah
 terkonfigurasi, dan konfigurasinya dibuat ulang setiap Lab dimulai.
 
-Switch `AS3`, `AS4`, `AS13`, `AS14` mewakili AS milik kelompok, yang berjalan di Lab masing-masing. Link
-langsung antar-kelompok tidak tampil di sini. Jangan ubah VLAN pada switch itu.
+AS kelompok (3, 4, 13, 14) berjalan di Lab masing-masing. Semua sambungan antar-Lab dan
+IXP memakai Cross-connect, yang dibuat otomatis saat Lab menyala. Lihat di Class Overview,
+tab **Cross-connects**: `as3-as4` berarti link AS 3 ke AS 4, dan `ixp81` berarti IXP 81.
+
+Untuk memperagakan link putus, buka menu sebuah Lab di halaman itu dan pilih **Disable**,
+lalu **Enable** untuk memulihkannya. Bila sambungan terlanjur dilepas dengan **Disconnect**,
+hentikan dan nyalakan lagi Lab-nya untuk menyambungkannya kembali.
 
 `AS2-host` (`2.101.0.1`) menjalankan server web untuk Modul 11.
 

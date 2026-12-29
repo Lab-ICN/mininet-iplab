@@ -19,9 +19,6 @@ sys.dont_write_bytecode = True
 
 from jarkom_kelas import IXP, KELOMPOK, SEMUA_AS, SIMULASI, WEB_AS, antar_as, periksa  # noqa: E402
 
-# Posisi node lawan di dekat router border, dalam gambar Lab kelompok.
-TEPI = {'BASE': (295, 95), 'ZURI': (731, 255), 'BERN': (385, 600),
-        'BELL': (930, 690), 'LAUS': (40, 730), 'CHUR': (960, 610)}
 # Gambar Lab pengajar mengikuti topologi tingkat AS (Gambar 1.1 modul).
 PETA = {5: (190, 400), 3: (350, 400), 1: (510, 400), 6: (190, 560), 4: (350, 560), 2: (510, 560),
         12: (990, 400), 14: (1150, 400), 16: (1310, 400), 11: (990, 560), 13: (1150, 560), 15: (1310, 560),
@@ -54,8 +51,13 @@ Lab ini milik pengajar dan harus menyala selama kelas memakai eBGP atau IXP. Isi
 AS di luar kelompok (Tier1 dan Stub) serta route server semua IXP. Semuanya sudah
 terkonfigurasi, dan konfigurasinya dibuat ulang setiap Lab dimulai.
 
-Switch @SWITCH@ mewakili AS milik kelompok, yang berjalan di Lab masing-masing. Link
-langsung antar-kelompok tidak tampil di sini. Jangan ubah VLAN pada switch itu.
+AS kelompok (@KELOMPOK@) berjalan di Lab masing-masing. Semua sambungan antar-Lab dan
+IXP memakai Cross-connect, yang dibuat otomatis saat Lab menyala. Lihat di Class Overview,
+tab **Cross-connects**: `as3-as4` berarti link AS 3 ke AS 4, dan `ixp81` berarti IXP 81.
+
+Untuk memperagakan link putus, buka menu sebuah Lab di halaman itu dan pilih **Disable**,
+lalu **Enable** untuk memulihkannya. Bila sambungan terlanjur dilepas dengan **Disconnect**,
+hentikan dan nyalakan lagi Lab-nya untuk menyambungkannya kembali.
 
 `AS@WEB_AS@-host` (`@WEB_AS@.101.0.1`) menjalankan server web untuk Modul 11.
 
@@ -123,7 +125,6 @@ def main(target):
     for x in KELOMPOK:
         luar = antar_as(x)
         posisi = {n: (p['x'], p['y']) for n, p in layout.items()}
-        posisi |= {f"{'IXP' if peran == 'ixp' else 'AS'}{n}": TEPI[r] for r, peran, _, _, _, n in luar}
         isi = panduan.replace('@X@', str(x))
         isi = isi.replace('@INTERFACE_LUAR@', ''.join(
             f"| {r} | `{i}` | {'IXP' if peran == 'ixp' else 'AS'} {n} |\n" for r, peran, i, _, _, n in luar))
@@ -137,13 +138,13 @@ def main(target):
 
     # AS baru tanpa posisi ditaruh berjajar di bawah.
     peta = {n: PETA.get(n, (190 + 90 * i, 900)) for i, n in enumerate([*SEMUA_AS, *IXP])}
-    posisi = {f'AS{n}': peta[n] for n in SEMUA_AS}
+    posisi = {f'AS{n}': peta[n] for n in SIMULASI}
     posisi |= {f'AS{n}-host': (peta[n][0], peta[n][1] + (-90 if peta[n][1] < 480 else 90)) for n in SIMULASI}
     for i in IXP:
-        posisi |= {f'IXP{i}': peta[i], f'RS{i}': (peta[i][0], peta[i][1] + (-90 if peta[i][1] < 480 else 90))}
+        posisi[f'RS{i}'] = peta[i]
     daftarkan('jarkom-internet', 'Jarkom TIF: Internet',
               'Tier1, Stub, dan semua IXP yang terhubung ke Lab kelompok. Dijalankan oleh pengajar.', posisi,
-              PANDUAN_INTERNET.replace('@SWITCH@', ', '.join(f'`AS{x}`' for x in KELOMPOK)).replace('@WEB_AS@', str(WEB_AS)),
+              PANDUAN_INTERNET.replace('@KELOMPOK@', ', '.join(map(str, KELOMPOK))).replace('@WEB_AS@', str(WEB_AS)),
               protocols=['BGP'], persistent_config=False)
 
     lama = json.loads(katalog.read_text(encoding='utf-8'))

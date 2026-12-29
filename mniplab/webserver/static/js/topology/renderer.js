@@ -171,11 +171,19 @@ export function isInternetLink(link) {
     return [link.source, link.target].some(end => kindOf(end) === 'internet');
 }
 
+const ipv4 = addresses => (addresses || []).filter(address => !address.includes(':'));
+
+function isRouterLink(link) {
+    return [link.source, link.target].every(end => (typeof end === 'object' ? end.type
+        : appState.currentTopology?.nodes?.find(n => n.id === end)?.type) === 'router');
+}
+
 function linkEndText(link, end) {
     const intf = end === 'source' ? link.source_intf : link.target_intf;
-    if (!isInternetLink(link)) return intf || '';
     const addresses = (end === 'source' ? link.source_addresses : link.target_addresses) || [];
-    return [intf, ...addresses].filter(Boolean).join(' ');
+    // Elsewhere only between Routers, IPv4 only: host and switch Links are too short for it.
+    const shown = isInternetLink(link) ? addresses : isRouterLink(link) ? ipv4(addresses) : [];
+    return [intf, ...shown].filter(Boolean).join(' ');
 }
 
 export function getNodeAriaLabel(d) {
@@ -1381,7 +1389,7 @@ function renderExternalInterfaces(entries) {
     appState.externalElements.select('title')
         .text(d => externalSentence(d));
     appState.externalElements.select('.external-stub-label')
-        .text(d => d.interface)
+        .text(d => [d.interface, ...ipv4(d.addresses)].join(' '))
         .style('display', appState.showInterfaceLabels ? 'block' : 'none');
     appState.externalElements.select('.external-marker-text').each(function (d) {
         d3.select(this).selectAll('tspan')
@@ -1418,9 +1426,25 @@ async function refreshExternalStates() {
         // The Lab's feed has drawn newer states, or the page shows another Lab.
         if (appState.topologyPush !== asked || appState.labKey !== key) return;
         if (!data.error && data.external_interfaces && appState.externalEntries?.length) {
+            refreshLinkAddresses(data.links || []);
             renderExternalInterfaces(data.external_interfaces);
         }
     } catch (_) { /* keep the markers as drawn */ }
+}
+
+// Addresses typed in a Terminal are announced by no push either. Only the text changes,
+// so Nodes the viewer has dragged stay where they are.
+function refreshLinkAddresses(links) {
+    if (!appState.labelElements) return;
+    const fresh = new Map(links.map(link => [`${link.source}-${link.target}`, link]));
+    appState.labelElements.each(function (d) {
+        const link = fresh.get(`${d.source.id}-${d.target.id}`);
+        if (!link) return;
+        d.source_addresses = link.source_addresses;
+        d.target_addresses = link.target_addresses;
+        d3.select(this).select('.source-label').text(linkEndText(d, 'source'));
+        d3.select(this).select('.target-label').text(linkEndText(d, 'target'));
+    });
 }
 
 // The space a stub at `angle` from its Node takes: its line, its connector and its state's lines.

@@ -7,6 +7,13 @@ Provider, customer, dan IXP berada di Lab pengajar dan sudah terkonfigurasi. Pee
 adalah kelompok lain, jadi sesi di BERN baru terbentuk bila mereka sudah mengonfigurasi
 sisinya. Lab yang dituju harus sedang menyala.
 
+Router border punya garis pendek ke luar gambar. Itulah link nyata ke Lab lain, tersambung
+otomatis saat Lab menyala. *Far end down* berarti Lab di seberangnya sedang mati.
+
+Untuk melihat alamat IP di link antar-router dan link ke AS lain, buka menu **View** pada topologi dan
+aktifkan **Node Interfaces**. Alamat yang Anda pasang muncul di ujung link dalam waktu sekitar 10 detik.
+Hanya IPv4 yang ditampilkan.
+
 ### Membuka perangkat
 
 - Klik router atau host untuk membuka Terminal. Di router, jalankan `vtysh`.

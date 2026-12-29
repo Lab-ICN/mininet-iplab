@@ -1,7 +1,7 @@
 """Topologi Jarkom TIF: satu Lab per Transit AS, ditambah Lab pengajar untuk AS lainnya.
 
-Tiap Lab tetap proses terpisah. Sambungannya adalah patch port Open vSwitch ke
-bridge bersama, jadi semua Lab harus berjalan di kontainer yang sama.
+Tiap Lab tetap proses terpisah. Sambungan antar-Lab memakai External Interface dan
+Cross-connect bawaan Mininet-IPLab, jadi semua Lab harus berjalan di server yang sama.
 """
 
 import fcntl
@@ -11,12 +11,15 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 from jarkom_kelas import IXP, KELAS, KELOMPOK, SIMULASI, WEB_AS, antar_as, hubungan, tujuan_ixp
 from mininet.log import info, warn
 from mniplab import mnIPLab
-from mniplab.errors import ConfigurationError
+from mniplab.crossconnect import bridge as cross_connect
+from mniplab.crossconnect.values import CrossConnectName
+from mniplab.errors import ConfigurationError, LinkError, NetworkError
 
 # Nama router -> Y
 ROUTERS = {
@@ -41,8 +44,9 @@ L3_LINK = {'bw': 1, 'delay': '5ms'}
 L2_LINK = {'bw': 10, 'delay': '1ms'}
 
 
-# Dipasang di kedua ujung, jadi totalnya sama dengan L3_LINK.
-EXT_LINK = {'bw': 1, 'delay': '2.5ms'}
+# Kondisi sambungan antar-Lab, dipasang dengan tc karena Link Config tidak berlaku untuk External Interface.
+EXT_LINK = 'delay 5ms rate 1mbit'
+IXP_LINK = 'delay 2ms rate 10mbit'
 
 
 BERKAS_PERANGKAT = 'perangkat.json'
@@ -80,6 +84,34 @@ def nama_dns():
         baris.append(f'{n}.101.0.1 host.as{n}.group{n} measurement.group{n}')
     baris += [f'180.{i}.0.{i} rs{i}.ixp{i}' for i in IXP]
     return '\n'.join(baris) + '\n'
+
+
+def _berkas_kunci(pemilik):
+    return Path(tempfile.gettempdir(), f'jarkom-{pemilik}.lock')
+
+
+def kunci_lab(pemilik):
+    """Lab key milik as3, as4, sim, dan seterusnya, atau None bila Lab itu tidak menyala."""
+    try:
+        with _berkas_kunci(pemilik).open() as berkas:
+            try:
+                fcntl.flock(berkas, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return berkas.read()
+    except FileNotFoundError:
+        pass
+    return None
+
+
+def _gabung(ujung, nama):
+    """Masuk ke Cross-connect. Diulang, karena Lab lain yang berhenti bisa sedang menghapus bridge-nya."""
+    for sisa in (2, 1, 0):
+        try:
+            return cross_connect.join(ujung, nama)
+        except (LinkError, NetworkError) as e:
+            if not sisa:
+                warn(f'*** {ujung} belum tersambung ke {nama}: {e}\n')
+            time.sleep(1)
 
 
 def _ovs(*args):
@@ -134,7 +166,7 @@ def perintah_node(node, router):
 
 
 class LabNet(mnIPLab):
-    """mnIPLab yang menyambungkan sebagian switch-nya ke bridge bersama antar-Lab."""
+    """mnIPLab yang menyambungkan External Interface-nya sendiri ke Cross-connect saat menyala."""
 
     def __init__(self, pemilik, **kwargs):
         # Interface dibuat di namespace bersama sebelum dipindah ke node, jadi dua Lab
@@ -143,8 +175,8 @@ class LabNet(mnIPLab):
         fcntl.flock(self._antrean, fcntl.LOCK_EX)
         super().__init__(topo=None, controller=None, **kwargs)
         self.pemilik = pemilik  # misalnya as10; unik di antara Lab yang menyala
-        self.bersama = []  # (nama switch, bridge bersama, VLAN pemisah atau None)
-        self.akses = []  # (interface switch, VLAN)
+        self.sambungan = []  # (node, interface, nama Cross-connect, kondisi tc)
+        self._kunci = None
         self.konfigurasi_awal = {}  # router -> isi frr.conf yang selalu dimuat ulang
         self.perintah_awal = []  # (node, perintah shell)
         self.layanan = {}  # http dan ukur: {node: AS}, dns: node, bgp: [router]
@@ -160,10 +192,8 @@ class LabNet(mnIPLab):
             self._antrean.close()
 
     def _mulai(self):
-        for bridge in {b for _, b, _ in self.bersama}:
-            if _ovs('port-to-br', f'{self.pemilik}-{bridge}').returncode == 0:
-                raise ConfigurationError(
-                    f'Lab {self.pemilik} sudah menyala di akun lain. Hentikan Lab itu lebih dahulu.')
+        if self.sambungan:
+            self._klaim()
         super().start()
         for router, isi in self.konfigurasi_awal.items():
             with tempfile.NamedTemporaryFile('w', suffix='.conf') as berkas:
@@ -172,19 +202,10 @@ class LabNet(mnIPLab):
                 self[router].cmd(f'vtysh -f {berkas.name}')
         for node, perintah in self.perintah_awal:
             self[node].cmd(perintah)
-        for intf, vlan in self.akses:
-            intf.node.set_access(intf, vlan)
-        for switch, bridge, vlan in self.bersama:
-            sini, sana = f'{self.pemilik}-{bridge}', f'{bridge}-{self.pemilik}'
-            hasil = _ovs(
-                '--may-exist', 'add-br', bridge,
-                '--', '--may-exist', 'add-port', bridge, sana,
-                '--', 'set', 'interface', sana, 'type=patch', f'options:peer={sini}',
-                '--', 'add-port', self.bridge_name(switch), sini,
-                '--', 'set', 'interface', sini, 'type=patch', f'options:peer={sana}',
-                *(('--', 'set', 'port', sini, f'tag={vlan}') if vlan else ()))
-            if hasil.returncode:
-                raise ConfigurationError(f'Gagal menyambungkan {switch}: {hasil.stderr.strip()}')
+        # Disambungkan langsung, supaya link antar-Lab tidak bergantung pada pengajar atau web.
+        for (node, intf, nama, kondisi), luar in zip(self.sambungan, self.external_interfaces):
+            self[node].cmd(f'tc qdisc replace dev {intf} root netem {kondisi}')
+            _gabung(luar.host_end, CrossConnectName(nama))
         # Di CLI Mode tidak ada Config Copy, jadi tidak ada yang disimpan.
         if self.simpan_perangkat and self.config_copy_dir:
             self._pulihkan()
@@ -194,8 +215,28 @@ class LabNet(mnIPLab):
         if self.layanan:
             self._layani()
 
+    def _klaim(self):
+        """Tolak Lab kedua untuk AS yang sama. Kunci lepas sendiri bila proses mati."""
+        berkas = _berkas_kunci(self.pemilik).open('a+')
+        try:
+            fcntl.flock(berkas, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            berkas.close()
+            raise ConfigurationError(
+                f'Lab {self.pemilik} sudah menyala di akun lain. Hentikan Lab itu lebih dahulu.') from None
+        berkas.truncate(0)
+        berkas.write(self.lab_key)
+        berkas.flush()
+        self._kunci = berkas
+
+    def sambungkan(self, node, intf, nama, kondisi):
+        """Tambah External Interface bernama intf yang masuk ke Cross-connect nama."""
+        self.addExternalInterface(node).rename(intf)
+        self.sambungan.append((node.name, intf, nama, kondisi))
+
     def _layani(self):
         atur = {kunci: [(n, self[node].pid) for node, n in self.layanan[kunci].items()] for kunci in ('http', 'ukur')}
+        atur['sambungan'] = [(self.lab_key, node, intf, nama) for node, intf, nama, _ in self.sambungan]
         atur['bgp'] = [(node, self[node].pid) for node in self.layanan.get('bgp', ())]
         if 'dns' in self.layanan:
             atur |= {'dns': self[self.layanan['dns']].pid, 'nama': nama_dns()}
@@ -217,6 +258,9 @@ class LabNet(mnIPLab):
             self._penyimpan = None
             self._simpan()
         super().stop()
+        if self._kunci:
+            self._kunci.close()
+            self._kunci = None
 
     def _simpan_berkala(self):
         while not self._berhenti.wait(JEDA_SIMPAN):
@@ -321,29 +365,27 @@ def build_as(x, frr_dir='./frr-config/jarkom-as/%(name)s'):
 
     info('*** Sambungan antar-AS\n')
     for router, peran, intf, _, _, lawan in antar_as(x):
-        nama = f'IXP{lawan}' if peran == 'ixp' else f'AS{lawan}'
-        # dpid bawaan AS1 sama dengan S1, jadi diberi nomor sendiri.
-        net.addLink(routers[router], net.addSwitch(nama, dpid=f'{0x1000 + lawan:016x}'), intfName1=intf,
-                    **(L2_LINK if peran == 'ixp' else EXT_LINK))
-        net.bersama.append((nama, bridge_bersama(x, peran, lawan), None))
+        net.sambungkan(routers[router], intf, nama_sambungan(x, peran, lawan),
+                       IXP_LINK if peran == 'ixp' else EXT_LINK)
 
     return net
 
 
-def bridge_bersama(n, peran, lawan):
-    return f'ixp{lawan}' if peran == 'ixp' else f'as{min(n, lawan)}as{max(n, lawan)}'
+def nama_sambungan(n, peran, lawan):
+    """Nama Cross-connect di web: as3-as4 atau ixp81."""
+    return f'ixp{lawan}' if peran == 'ixp' else f'as{min(n, lawan)}-as{max(n, lawan)}'
 
 
 def build_internet():
     """Bangun AS di luar kelompok beserta semua IXP, sudah terkonfigurasi.
 
-    AS kelompok tampil sebagai switch AS[X]; tiap link di sana dipisah VLAN dan
-    diteruskan ke Lab kelompok itu. Konfigurasi selalu dibuat ulang saat Lab mulai.
+    Sesi ke AS kelompok dan semua IXP lewat Cross-connect. Konfigurasi selalu dibuat ulang
+    saat Lab mulai.
     """
     net = LabNet('sim')
     host_sim = {f'AS{n}-host': n for n in SIMULASI}
     net.layanan = {'http': host_sim, 'ukur': host_sim, 'bgp': [f'AS{n}' for n in SIMULASI] + [f'RS{i}' for i in IXP]}
-    router, switch = {}, {}
+    router = {}
     for n in SIMULASI:
         router[n] = net.addRouter(f'AS{n}', proto='BGP')
         host = net.addHost(f'AS{n}-host', defaultRoute=f'via {n}.101.0.2')
@@ -357,21 +399,14 @@ def build_internet():
         (f'AS{WEB_AS}-host', f'python3 {skrip} {WEB_AS}.101.0.1 >/dev/null 2>&1 &'),
     ]
     for i in IXP:
-        switch[i] = net.addSwitch(f'IXP{i}')
-        net.addLink(net.addRouter(f'RS{i}', proto='BGP'), switch[i], intfName1=f'ixp_{i}', **L2_LINK)
+        net.sambungkan(net.addRouter(f'RS{i}', proto='BGP'), f'ixp_{i}', f'ixp{i}', IXP_LINK)
         net.konfigurasi_awal[f'RS{i}'] = route_server_conf(i)
-        net.bersama.append((f'IXP{i}', f'ixp{i}', None))
-    for x in KELOMPOK:
-        switch[x] = net.addSwitch(f'AS{x}')
 
     for n in SIMULASI:
         for peran, intf, _, _, lawan in hubungan(n):
-            if peran == 'ixp':
-                net.addLink(router[n], switch[lawan], intfName1=intf, **L2_LINK)
-            elif lawan in KELOMPOK:
-                link = net.addLink(router[n], switch[lawan], intfName1=intf, **EXT_LINK)
-                net.akses.append((link.intf2, n))
-                net.bersama.append((f'AS{lawan}', bridge_bersama(n, peran, lawan), n))
+            if peran == 'ixp' or lawan in KELOMPOK:
+                net.sambungkan(router[n], intf, nama_sambungan(n, peran, lawan),
+                               IXP_LINK if peran == 'ixp' else EXT_LINK)
             elif n < lawan:
                 net.addLink(router[n], router[lawan], intfName1=intf, intfName2=f'ext_{n}', **L3_LINK)
     return net

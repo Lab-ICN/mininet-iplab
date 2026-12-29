@@ -41,6 +41,21 @@ bash ~/mininet-iplab/jarkom/nyalakan-lab.sh
 
 Lab yang sudah menyala dilewati. Mengembalikan pekerjaan kelompok dari cadangan: lihat `cadangan.sh`.
 
+## Sambungan antar-Lab
+
+Link antar-AS dan IXP memakai Cross-connect bawaan Mininet-IPLab, yang disambungkan otomatis saat Lab
+menyala dan tampil di tab **Cross-connects** akun `admin`. Image harus dibangun dari kode yang sama.
+
+## Memperbarui VM yang sudah berjalan
+
+Setelah mengambil kode baru, hentikan Lab, lalu bangun ulang image dan nyalakan lagi:
+
+```bash
+docker tag mininet-iplab:latest mininet-iplab:sebelumnya   # untuk kembali bila perlu
+docker compose build mniplab && docker compose up -d
+bash jarkom/nyalakan-lab.sh
+```
+
 ## Mengganti AS kelompok
 
 Ubah `classes/jarkom-kelas.json`, lalu jalankan `python3 jarkom/pasang.py`.

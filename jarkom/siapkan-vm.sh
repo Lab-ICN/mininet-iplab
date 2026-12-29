@@ -7,7 +7,7 @@
 # Aman dijalankan ulang: akun, penugasan, dan pekerjaan kelompok yang sudah ada tidak diubah.
 set -euo pipefail
 
-MODUL=(openvswitch sit 8021q sch_netem sch_htb sch_hfsc)
+MODUL=(openvswitch sit 8021q sch_netem sch_htb sch_hfsc sch_ingress cls_flower act_gact)
 
 langkah() { echo; echo "== $*"; }
 gagal() { echo "GAGAL: $*" >&2; exit 1; }

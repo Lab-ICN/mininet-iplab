@@ -1,6 +1,9 @@
 """Topology payload: what the web UI draws, read from a Lab's Nodes and links."""
 
 import ipaddress
+import json
+import subprocess
+import time
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from mniplab.errors import LinkError
@@ -9,6 +12,37 @@ from mniplab.routernat import router_translators
 from mniplab.utils import is_drawn, is_hidden
 
 logger = get_logger(__name__)
+
+# The browser asks again every few seconds, per viewer, so one reading serves them all.
+_LIVE_SECONDS = 5
+_live_cache: Dict[int, Tuple[float, Dict[str, List[str]]]] = {}
+
+
+def _live_addresses(node: Any) -> Optional[Dict[str, List[str]]]:
+    """Return each Interface's addresses as they are now, or None when they cannot be read.
+
+    ``intf.IP()`` holds only what the Lab declared, so an address typed in a
+    Terminal (vtysh or ``ip``) is read from the Node's network namespace.
+    """
+    pid = getattr(node, 'pid', None)
+    if getattr(node, 'inNamespace', False) is not True or not isinstance(pid, int):
+        return None
+    read_at, found = _live_cache.get(pid, (0.0, {}))
+    if time.monotonic() - read_at < _LIVE_SECONDS:
+        return found
+    try:
+        listing = subprocess.run(['nsenter', '-t', str(pid), '-n', 'ip', '-j', 'addr'],
+                                 capture_output=True, text=True, timeout=5, check=True).stdout
+        found = {
+            intf['ifname']: [f"{a['local']}/{a['prefixlen']}"
+                             for a in sorted(intf.get('addr_info', []), key=lambda a: a['family'])
+                             if a.get('scope') == 'global']
+            for intf in json.loads(listing) if 'ifname' in intf
+        }
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        return None
+    _live_cache[pid] = (time.monotonic(), found)
+    return found
 
 
 class TopologyBuilder:
@@ -242,8 +276,8 @@ class TopologyBuilder:
                     "target": n2_name,
                     "source_intf": TopologyBuilder._shown_intf(n1, link.intf1),
                     "target_intf": TopologyBuilder._shown_intf(n2, link.intf2),
-                    "source_addresses": TopologyBuilder._intf_addresses(link.intf1),
-                    "target_addresses": TopologyBuilder._intf_addresses(link.intf2),
+                    "source_addresses": TopologyBuilder._shown_addresses(n1, link.intf1),
+                    "target_addresses": TopologyBuilder._shown_addresses(n2, link.intf2),
                     "status": condition.get("status", "up"),
                     "params": TopologyBuilder._link_params(condition),
                     "source_vlan": source_vlan,
@@ -290,6 +324,14 @@ class TopologyBuilder:
             if isinstance(address, str) and address:
                 addresses.append(address)
         return addresses
+
+    @staticmethod
+    def _shown_addresses(node: Any, intf: Any) -> List[str]:
+        """Return the addresses a Link's end has now, or the declared ones when the Node cannot be read."""
+        live = _live_addresses(node)
+        if live is None or not intf:
+            return TopologyBuilder._intf_addresses(intf)
+        return live.get(intf.name, [])
 
     @staticmethod
     def _shown_intf(node: Any, intf: Any) -> str:
@@ -588,11 +630,13 @@ class TopologyBuilder:
         state = getattr(lab, "external_interfaces_state", None)
         if state is None:
             return []
-        return [
-            {
+        nodes = {node.name: node for node in lab.hosts}
+        entries = []
+        for entry in state():
+            live = _live_addresses(nodes.get(entry["node"]))
+            entries.append({
                 "node": entry["node"],
                 "interface": entry["interface"],
-                "addresses": list(entry["addresses"]),
-            }
-            for entry in state()
-        ]
+                "addresses": list(entry["addresses"]) if live is None else live.get(entry["interface"], []),
+            })
+        return entries
