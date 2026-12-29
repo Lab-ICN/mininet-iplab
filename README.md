@@ -21,6 +21,7 @@ Learners need nothing but a browser.
 - **Web UI**: live Topology (D3.js) with in-browser Terminals (xterm.js)
 - **Packet Capture**: live capture on an Interface with full protocol decode (tshark), and a Router's NAT Table
 - **Classroom server** (`python -m mniplab serve`): Instructor and Learner logins; either one Lab the whole class shares, or simultaneous Group Labs (Multi-Lab Mode), one per Group, with Assignments and a Class Overview
+- **Cross-connects**: connect Labs to each other, to other Mininet-IPLab servers, or to real equipment over VXLAN (Multi-Lab Mode)
 - **Lab Authoring**: draw a Lab in the browser, try it in a Preview Lab, and publish it into the Lab Catalog
 - **Extended CLI**: `link_config`, `iperf3`, `show_leases`, `show_cache`, and more
 
@@ -33,9 +34,9 @@ or SDN controllers; for those, use Mininet itself.
 
 Mininet-IPLab runs in a container, but two things must be true of the **host** first:
 
-- A **64-bit Linux host** with Docker Engine and Docker Compose. On macOS or
-  Windows that host is a Linux VM (OrbStack, Docker Desktop, WSL2), and the
-  requirements below apply to the VM
+- A **64-bit Linux host** with Docker Engine and Docker Compose 2.23.1 or later.
+  On macOS or Windows that host is a Linux VM (OrbStack, Docker Desktop, WSL2),
+  and the requirements below apply to the VM
 - **Open vSwitch kernel modules loaded on the host.** Containers cannot supply kernel
   modules, so this must be done on the machine itself:
 
@@ -60,9 +61,9 @@ Mininet-IPLab runs in a container, but two things must be true of the **host** f
 
 - **macOS on Apple silicon, with OrbStack** (arm64): every Lab, and the
   integration and browser test suites
-- **GitHub's Ubuntu 24.04 runner** (amd64): lint, type checks and the unit suite,
-  in the Mininet-IPLab image. Running Labs, the integration suite and the browser
-  suite have not yet been run on amd64
+- **Ubuntu 24.04 on amd64**: Labs, and the integration and browser test suites.
+  GitHub's runner also runs lint, type checks and the unit suite on every change,
+  in the Mininet-IPLab image
 
 Other 64-bit Linux hosts that meet the requirements above should work but are
 untested; reports are welcome.
@@ -158,6 +159,9 @@ with no Lab running.
   [How big a class?](#how-big-a-class) to raise it.
 - The Instructor assigns each Group its Lab Examples and follows every Group
   from the Class Overview. See [docs/web-ui.md](docs/web-ui.md#multi-lab-mode).
+- The Instructor can connect Groups' Labs to each other on the **Cross-connects**
+  page, such as an ISP's Lab to its customer's. Try it with `transit-isp-lab` and
+  `transit-customer-lab`.
 
 > ⚠️ Do not run `python -m mniplab cleanup` while `serve` is up: it stops every
 > Group's Lab.
@@ -176,8 +180,8 @@ evaluation on one host.
 
 > The web server listens on `0.0.0.0:8050` unless `--web-host` / `--web-port` or
 > `MNIPLAB_HOST` / `MNIPLAB_PORT` in `.env` say otherwise; a flag wins over `.env`.
-> Docker Compose publishes only port 8050, so another port also needs the `ports:`
-> mapping in `docker-compose.yml` changed.
+> Docker Compose publishes port 8050 for the Web UI and UDP 4789 for VXLAN Uplinks,
+> so another port also needs the `ports:` mapping in `docker-compose.yml` changed.
 
 > Running `python3 examples/...` directly on your host only works if Mininet, FRR and Open
 > vSwitch are installed there. See [docs/install.md](docs/install.md#running-on-a-host-without-the-container).
@@ -198,6 +202,8 @@ Every Lab Example is a Python script under [`examples/`](examples/), and each sh
 | [dns-lab](examples/dns-lab.py) | Root, TLD, Primary, Secondary, a caching Resolver and a client on one Router; Zone Transfer, cache, SOA expiry | [guide](examples/guides/dns-lab.md) |
 | [dnssec-lab](examples/dnssec-lab.py) | A signed hierarchy and a validating Resolver; break and repair the chain of trust, roll keys | [guide](examples/guides/dnssec-lab.md) |
 | [secure-bgp-lab](examples/secure-bgp-lab.py) | Route Origin Validation over a full RPKI chain: an origin hijack, a forged origin through a loose maxLength, and a route leak stopped with BGP Roles | [guide](examples/guides/secure-bgp-lab.md) |
+| [transit-isp-lab](examples/transit-isp-lab.py) | An ISP whose border Router has an External Interface; connected to a Transit Customer Lab over a Cross-connect, the two peer over eBGP | [guide](examples/guides/transit-isp-lab.md) |
+| [transit-customer-lab](examples/transit-customer-lab.py) | The customer side of that pair, meeting the ISP across a Cross-connect once the Instructor connects them | [guide](examples/guides/transit-customer-lab.md) |
 
 And 6 more, from BGP path selection to NAT and VLANs, in [`examples/`](examples/).
 
@@ -213,6 +219,9 @@ And 6 more, from BGP path selection to NAT and VLANs, in [`examples/`](examples/
   included. Logins keep Groups apart; they do not keep Learners out of the
   Instructor's account. Run a class only with Learners you would trust with
   the machine.
+- **VXLAN Uplinks are unencrypted.** Docker Compose publishes UDP 4789 on every
+  interface of the host, so run it on a network you trust, or remove that `ports:`
+  line if you use no Uplinks. See [docs/install.md](docs/install.md#ports-for-vxlan-uplinks).
 
 Copy `.env.example` to `.env` and set your own values before sharing access:
 
@@ -250,6 +259,7 @@ See [docs/web-ui.md](docs/web-ui.md) for the full configuration reference, all a
 | [docs/DHCP.md](docs/DHCP.md) | DHCP Service: Pools, Reservations, DHCPv6 and Router Advertisements, Relay, CLI and Web UI surfaces |
 | [docs/DNS.md](docs/DNS.md) | DNS Services: Authoritative Zones, Secondary replication, the Resolver, DNSSEC, CLI and Web UI surfaces |
 | [docs/web-ui.md](docs/web-ui.md) | Web UI usage, `.env` configuration, API and WebSocket reference |
+| [docs/CROSS_CONNECTS.md](docs/CROSS_CONNECTS.md) | Cross-connects over VXLAN Uplinks: other servers, real equipment, a class over several servers |
 | [docs/RPKI.md](docs/RPKI.md) | RPKI Services: the RPKI CA and its Hosted CAs, ROAs and ASPAs, the Validator, Route Origin Validation in FRR, CLI and Web UI surfaces |
 | [docs/EXABGP.md](docs/EXABGP.md) | ExaBGP speakers: setup, FIFO control, per-neighbor routes, IPv6 peering |
 | [docs/api-reference.md](docs/api-reference.md) | Python class and method reference |

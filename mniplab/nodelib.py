@@ -12,6 +12,7 @@ import shlex
 from typing import Any, List, Optional, Union
 
 from mininet.log import info
+from mininet.link import Intf
 from mininet.node import Node
 from mniplab.kernel import acquire_ip_forward_lease, ip_forward_holder, release_ip_forward_lease
 from mniplab.logging import get_logger
@@ -27,6 +28,9 @@ IPTABLES_TABLE_RAW = 'raw'
 IPTABLES_CHAIN_POSTROUTING = 'POSTROUTING'
 IPTABLES_CHAIN_PREROUTING = 'PREROUTING'
 IPTABLES_ACTION_MASQUERADE = 'MASQUERADE'
+IPTABLES_ACTION_ACCEPT = 'ACCEPT'
+IPTABLES_TABLE_FILTER = 'filter'
+IPTABLES_CHAIN_FORWARD = 'FORWARD'
 
 # 'iptables -C' reports existence via exit status and prints nothing to
 # stdout, so presence is echoed as this sentinel for cmd() to return.
@@ -55,6 +59,14 @@ class MasqueradeNAT(BinarySafeShellMixin, Node):
     ``iptables mangle PREROUTING``, then masquerades all marked packets in
     ``iptables nat POSTROUTING``.  This approach is source-IP agnostic: it
     works regardless of the customer prefixes carried through the FRR routers.
+
+    A host that runs Docker sets the filter ``FORWARD`` policy to DROP and
+    accepts only its own bridges' traffic, so a Gateway in that network would
+    have its Lab's packets dropped before they are masqueraded. The Gateway
+    therefore inserts one ``FORWARD`` ACCEPT matching its connection mark at
+    the top of the chain. It admits both directions of this Gateway's
+    connections and nothing else, and it is removed with the Gateway's other
+    rules.
 
     To seal its Lab on a shared NAT link subnet, the Gateway isolates its
     traffic in the root namespace with policy routing and conntrack zones:
@@ -118,9 +130,9 @@ class MasqueradeNAT(BinarySafeShellMixin, Node):
         """Build iptables command string.
         
         Args:
-            action: 'A' (append) or 'D' (delete)
-            table: iptables table name ('nat', 'mangle')
-            chain: iptables chain name ('PREROUTING', 'POSTROUTING')
+            action: 'A' (append), 'I' (insert at the top) or 'D' (delete)
+            table: iptables table name ('raw', 'mangle', 'nat', 'filter')
+            chain: iptables chain name ('PREROUTING', 'OUTPUT', 'POSTROUTING', 'FORWARD')
             rule: iptables rule specification
             
         Returns:
@@ -128,7 +140,7 @@ class MasqueradeNAT(BinarySafeShellMixin, Node):
         """
         return f'iptables -t {table} -{action} {chain} {rule}'
 
-    def _add_masquerade_rule(self, node, intf_name: str) -> None:
+    def _add_masquerade_rule(self, node: Node, intf_name: str) -> None:
         """Add masquerade rule to node's outbound interface.
         
         Args:
@@ -193,7 +205,7 @@ class MasqueradeNAT(BinarySafeShellMixin, Node):
 
         node.cmd(self._build_iptables_cmd('D', table, chain, rule))
 
-    def _remove_masquerade_rule(self, node, intf_name: str) -> None:
+    def _remove_masquerade_rule(self, node: Node, intf_name: str) -> None:
         """Remove masquerade rule from node's outbound interface (idempotent).
 
         Args:
@@ -314,6 +326,29 @@ class MasqueradeNAT(BinarySafeShellMixin, Node):
             rule, f'marked masquerade rule (mark={self._mark})'
         )
 
+    def _forward_accept_rule(self) -> str:
+        """Return the rule spec of the filter FORWARD accept for this mark."""
+        return f'-m connmark --mark {self._mark} -j {IPTABLES_ACTION_ACCEPT}'
+
+    def _add_forward_accept_rule(self) -> None:
+        """Insert the filter FORWARD accept for this Gateway's connection mark.
+
+        Inserted (``-I``) at the top of the chain, so a host's own FORWARD
+        rules never see this Gateway's traffic. The rule is keyed on the mark
+        alone, so the Gateway's connections are accepted in both directions.
+        """
+        rule = self._forward_accept_rule()
+        cmd = self._build_iptables_cmd('I', IPTABLES_TABLE_FILTER, IPTABLES_CHAIN_FORWARD, rule)
+        self.cmd(cmd)
+
+    def _remove_forward_accept_rule(self) -> None:
+        """Remove the filter FORWARD accept for this Gateway's mark (idempotent)."""
+        rule = self._forward_accept_rule()
+        self._remove_rule_if_present(
+            self, IPTABLES_TABLE_FILTER, IPTABLES_CHAIN_FORWARD,
+            rule, f'forward accept rule (mark={self._mark})'
+        )
+
     def _enable_ip_forwarding(self) -> None:
         """Claim root IP forwarding; the first claim on the host turns it on."""
         self._ip_forward_holder = ip_forward_holder(self._lab_key, self.name)
@@ -326,7 +361,7 @@ class MasqueradeNAT(BinarySafeShellMixin, Node):
         release_ip_forward_lease(self._ip_forward_holder)
         self._ip_forward_holder = None
 
-    def _discover_peer(self, local_intf) -> None:
+    def _discover_peer(self, local_intf: Intf) -> None:
         """Discover peer node through the link.
         
         Args:
@@ -378,6 +413,7 @@ class MasqueradeNAT(BinarySafeShellMixin, Node):
             self._add_connmark_save_rule(self._local_intf_name)
             self._add_connmark_restore_rule(self._local_intf_name)
             self._add_marked_masquerade_rule()
+            self._add_forward_accept_rule()
             self._add_policy_route(self._local_intf_name)
             logger.debug('%s: NAT masquerade active on %s (mark=%d, subnet=%s)', self.name, self._local_intf_name, self._mark, self.nat_subnet or 'any')
 
@@ -388,6 +424,7 @@ class MasqueradeNAT(BinarySafeShellMixin, Node):
             self._remove_connmark_save_rule(self._local_intf_name)
             self._remove_connmark_restore_rule(self._local_intf_name)
             self._remove_marked_masquerade_rule()
+            self._remove_forward_accept_rule()
             self._remove_policy_route()
             # The mark rule last: the sweeps derive every rule above from
             # it, so a stop cut short here still leaves them findable.
@@ -395,7 +432,7 @@ class MasqueradeNAT(BinarySafeShellMixin, Node):
             logger.debug('%s: NAT masquerade rules removed (mark=%d)', self.name, self._mark)
 
     def __init__(self, name: str, subnet: Optional[str] = None, peer_default_gw: bool = True,
-                 mark: Optional[int] = None, lab_key: Optional[str] = None, **params):
+                 mark: Optional[int] = None, lab_key: Optional[str] = None, **params: Any) -> None:
         self.nat_subnet = subnet
         self._peer_default_gw: bool = peer_default_gw
         self._mark: int = mark if mark is not None else self._alloc_mark()
@@ -411,7 +448,7 @@ class MasqueradeNAT(BinarySafeShellMixin, Node):
         params.setdefault('inNamespace', False)
         super().__init__(name, **params)
 
-    def config(self, **params):
+    def config(self, **params: Any) -> None:
         """Configure two-stage masquerade NAT rules (see class docstring for architecture detail).
 
         Called automatically by Mininet during net.start().
@@ -433,7 +470,7 @@ class MasqueradeNAT(BinarySafeShellMixin, Node):
         self._configure_stage1_masquerade()
         self._configure_stage2_masquerade()
 
-    def cleanup_rules(self):
+    def cleanup_rules(self) -> None:
         """Clean up iptables rules without terminating the node.
         
         This allows cleanup of rules on downstream/peer nodes while they
@@ -447,7 +484,7 @@ class MasqueradeNAT(BinarySafeShellMixin, Node):
         self._remove_stage2_masquerade()
         self._restore_ip_forwarding()
 
-    def terminate(self):
+    def terminate(self) -> None:
         """Remove iptables rules and restore original ip_forward state."""
         # Clean up rules if not already done
         if not self._terminated:
@@ -493,7 +530,7 @@ class TransitNAT(MasqueradeNAT):
         **params: Additional parameters forwarded to :class:`MasqueradeNAT`.
     """
 
-    def __init__(self, name: str, downstream: Optional[Union[object, List]] = None, subnet: Optional[str] = None, **params):
+    def __init__(self, name: str, downstream: Optional[Union[object, List]] = None, subnet: Optional[str] = None, **params: Any) -> None:
         if downstream is None:
             self._downstreams = []
         elif isinstance(downstream, list):
@@ -504,7 +541,7 @@ class TransitNAT(MasqueradeNAT):
         self._downstream_states: list = []
         super().__init__(name, subnet=subnet, **params)
 
-    def _configure_downstream(self, downstream_node) -> None:
+    def _configure_downstream(self, downstream_node: Node) -> None:
         """Install Stage-0 rules for one downstream node."""
         assert self._peer_node is not None
         # Walk the ExaBGP peer's interfaces to find the link facing this downstream.
@@ -564,7 +601,7 @@ class TransitNAT(MasqueradeNAT):
         })
         logger.debug('%s: Stage-0 transit configured on %s (intf=%s, gw=%s)', self.name, downstream_node.name, downstream_to_peer_intf.name, peer_to_downstream_ip)
 
-    def config(self, **params):
+    def config(self, **params: Any) -> None:
         """Configure all transit stages.
 
         Calls :meth:`MasqueradeNAT.config` first (stages 1+2 and ExaBGP peer
@@ -585,7 +622,7 @@ class TransitNAT(MasqueradeNAT):
         for downstream_node in self._downstreams:
             self._configure_downstream(downstream_node)
 
-    def cleanup_rules(self):
+    def cleanup_rules(self) -> None:
         """Clean up Stage-0 iptables rules without terminating the node (idempotent).
         
         This allows cleanup of rules on downstream nodes while they are
@@ -618,7 +655,7 @@ class TransitNAT(MasqueradeNAT):
         # Call parent to clean up Stage-1 and Stage-2
         super().cleanup_rules()
 
-    def terminate(self):
+    def terminate(self) -> None:
         """Remove Stage-0 transit rules then delegate to super()."""
         # Clean up rules if not already done
         if not self._terminated:

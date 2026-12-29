@@ -21,7 +21,8 @@ if TYPE_CHECKING:
     from mniplab.net import mnIPLab
 
 from mininet.log import info, warn
-from mininet.link import TCLink
+from mininet.link import Link, TCLink
+from mininet.node import Node
 
 from mniplab.cli import mnIPLabCLI
 from mniplab.frrouter.config import FRRConfigBuilder
@@ -90,7 +91,7 @@ class FRRProvisioner:
 
     @classmethod
     def customize_private_dirs(cls, private_dirs: List[Union[str, Tuple[str, str]]],
-                               target_path: str, replacement_path: str):
+                               target_path: str, replacement_path: str) -> List[Union[str, Tuple[str, str]]]:
         """Customize private_dirs by replacing a specific path mapping."""
         return [
             d if not (isinstance(d, tuple) and d[0] == target_path)
@@ -121,7 +122,7 @@ class FRRProvisioner:
     def setup_config_dir(cls, name: str,
                          private_dirs: List[Union[str, Tuple[str, str]]],
                          net: Any,
-                         **kwargs) -> None:
+                         **kwargs: Any) -> None:
         """Setup FRR config directory with template files if needed."""
         frr_host_dir = None
         for d in private_dirs:
@@ -149,11 +150,11 @@ class FRRProvisioner:
             ) from e
 
     @classmethod
-    def add_router(cls, net, name: str,
+    def add_router(cls, net: mnIPLab, name: str,
                    private_dirs: Optional[List[Union[str, Tuple[str, str]]]] = None,
                    frr_dir: Optional[str] = None,
                    proto: Optional[Union[str, List[str]]] = None,
-                   **kwargs) -> 'FRRouter':
+                   **kwargs: Any) -> 'FRRouter':
         """Add a router to the network with FRR routing support.
 
         This is the implementation behind :meth:`mnIPLab.addRouter`.
@@ -249,11 +250,11 @@ class ExaBGPProvisioner:
         }
 
     @classmethod
-    def add_exabgp(cls, net, name: str,
+    def add_exabgp(cls, net: mnIPLab, name: str,
                    private_dirs: Optional[List[Union[str, Tuple[str, str]]]] = None,
                    exabgp_dir: Optional[str] = None,
                    cls_node: Optional[type] = None,
-                   **kwargs) -> 'ExaBGPNode':
+                   **kwargs: Any) -> 'ExaBGPNode':
         """Add an ExaBGP speaker to the network.
 
         This is the implementation behind :meth:`mnIPLab.addExaBGP`.
@@ -262,15 +263,13 @@ class ExaBGPProvisioner:
         from mniplab.exabgp.config import ExaBGPConfigBuilder
         from mniplab.errors import ExaBGPError
 
-        if private_dirs is None:
-            private_dirs = net.exabgp_private_dirs(name)
+        dirs: List[Union[str, Tuple[str, str]]] = list(
+            net.exabgp_private_dirs(name) if private_dirs is None else private_dirs)
 
         if exabgp_dir is not None:
-            private_dirs = FRRProvisioner.customize_private_dirs(
-                private_dirs, cls.ETCEXABGP_PATH, exabgp_dir
-            )
+            dirs = FRRProvisioner.customize_private_dirs(dirs, cls.ETCEXABGP_PATH, exabgp_dir)
 
-        exabgp_host_dir = cls.resolve_config_directory(private_dirs, name)
+        exabgp_host_dir = cls.resolve_config_directory(dirs, name)
 
         config_builder = ExaBGPConfigBuilder()
         variables = cls.prepare_variables(name, **kwargs)
@@ -279,7 +278,7 @@ class ExaBGPProvisioner:
         except (ConfigurationError, OSError) as e:
             raise ExaBGPError(f"Failed to setup ExaBGP config for {name}: {e}") from e
 
-        cls.setup_directories(private_dirs, exabgp_dir, name)
+        cls.setup_directories(dirs, exabgp_dir, name)
 
         node_params = dict(kwargs)
         node_params.update(variables)
@@ -289,7 +288,7 @@ class ExaBGPProvisioner:
             name,
             cls=cls_node or ExaBGPNode,
             ip=None,
-            privateDirs=private_dirs,
+            privateDirs=dirs,
             **node_params,
         )
         node.net = net
@@ -305,7 +304,7 @@ class NATProvisioner:
     """Handles NAT default route auto-configuration."""
 
     @staticmethod
-    def configure_default_route(link, node1, node2) -> None:
+    def configure_default_route(link: Link, node1: Node, node2: Node) -> None:
         """Auto-configure default route when linking to a MasqueradeNAT."""
         from mniplab.nodelib import MasqueradeNAT
 
@@ -325,7 +324,7 @@ class VRFProvisioner:
     """Handles VRF interface attachments for router links."""
 
     @staticmethod
-    def handle_attachments(link, params1: Dict, params2: Dict, node1, node2) -> None:
+    def handle_attachments(link: Link, params1: Dict, params2: Dict, node1: Node, node2: Node) -> None:
         """Handle VRF interface attachments for a link."""
         from mniplab.router import FRRouter
         if 'vrf' in params1 and isinstance(node1, FRRouter):
@@ -525,6 +524,50 @@ class DHCPProvisioner:
         return matching[0].name
 
     @classmethod
+    def is_relayed(cls, net: Optional[mnIPLab], pool: Pool) -> bool:
+        """Return whether a Pool is served through a Relay, in this Lab or beyond it.
+
+        Args:
+            net: The Lab, searched for a Relay covering the Pool's Subnet; may be ``None``.
+            pool: The Pool.
+
+        Returns:
+            True for a Pool declared ``relayed`` or covered by a Relay in the Lab.
+        """
+        if pool.relayed:
+            return True
+        return net is not None and cls._find_relay_covering_subnet(net, pool.cidr) is not None
+
+    @classmethod
+    def _global_listen_entries(cls, node: Node, family: int) -> List[str]:
+        """Return a Kea listen entry for every Interface of a Node holding a global address of a family.
+
+        A Pool relayed from another Lab names no Relay here to say which
+        address the relayed exchange arrives at, so Kea listens on each one.
+
+        Args:
+            node: The serving Node.
+            family: Address family (4 or 6).
+
+        Returns:
+            Interface names for IPv4; ``<interface>/<address>`` entries for IPv6.
+        """
+        entries: List[str] = []
+        for intf in node.intfList():
+            ipv4, ipv6 = cls._recorded_addresses(intf)
+            recorded = ipv4 if family == 4 else ipv6
+            if not recorded:
+                continue
+            try:
+                address = ipaddress.ip_address(recorded.split('/')[0])
+            except ValueError:
+                continue
+            if address.is_loopback or address.is_link_local:
+                continue
+            entries.append(intf.name if family == 4 else f"{intf.name}/{address}")
+        return entries
+
+    @classmethod
     def _find_relay_covering_subnet(
         cls,
         net: Any,
@@ -600,15 +643,16 @@ class DHCPProvisioner:
 
         Returns:
             The name of the matching Interface, or ``None`` if the Pool is
-            covered by a Relay elsewhere in the Lab (relayed Pools contribute
-            no local Interface of their own).
+            covered by a Relay elsewhere in the Lab or declared ``relayed``
+            (relayed Pools contribute no local Interface of their own).
 
         Raises:
             ConfigurationError: No attached Interface carries an address in
                 the Pool's CIDR. If the CIDR matches an Interface elsewhere
                 in the Lab without a Relay covering it, the message names
                 relay as the reason. Otherwise the CIDR matches nothing in the
-                Lab at all, which is usually a typo.
+                Lab at all, which is usually a typo. Also raised for a Pool
+                declared ``relayed`` whose Subnet is directly attached.
         """
         network = ipaddress.ip_network(pool.cidr, strict=False)
         interface_name = cls._interface_on_network(node, network)
@@ -622,10 +666,17 @@ class DHCPProvisioner:
                 f"A Subnet is either directly served or relayed, never both."
             )
 
+        if interface_name is not None and pool.relayed:
+            raise ConfigurationError(
+                f"{node.name}: Pool Subnet {pool.cidr} is declared relayed=True but is directly "
+                f"attached to {node.name} ({interface_name}).\n"
+                f"A Subnet is either directly served or relayed, never both."
+            )
+
         if interface_name is not None:
             return interface_name
 
-        if relay_match is not None:
+        if relay_match is not None or pool.relayed:
             # Legal and relayed: a relayed pool contributes no local interface of its own
             return None
 
@@ -698,7 +749,9 @@ class DHCPProvisioner:
 
         Includes interfaces directly resolved for pools of this family,
         plus any interface carrying the server address a Relay forwards to
-        for relayed pools of this family.
+        for relayed pools of this family. A Pool declared ``relayed`` with
+        no Relay in the Lab adds every Interface holding a global address of
+        the family, since the far Relay's server address is not known here.
 
         Args:
             node: The serving Node.
@@ -735,6 +788,8 @@ class DHCPProvisioner:
                                 )
                                 if listen_entry not in intfs:
                                     intfs.append(listen_entry)
+                    elif pools[cidr].relayed:
+                        intfs.extend(cls._global_listen_entries(node, family))
 
         return list(dict.fromkeys(intfs))
 

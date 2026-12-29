@@ -6,20 +6,19 @@ import subprocess
 import httpx2
 import pytest
 
-from mniplab.labprocess import LabChild
 from mniplab.tests.labs import REPO_ROOT
-from mniplab.tests.authoring_fixtures import AuthoringAPIFixture
+from mniplab.tests.authoring_fixtures import RealLabAuthoringFixture
 from mniplab.webserver import registry
 
 
 @pytest.mark.integration
-class PythonKeepLabTests(AuthoringAPIFixture):
+class PythonKeepLabTests(RealLabAuthoringFixture):
     """Keep fills an empty script-named Seed using the running Lab's FRR text."""
 
     fake_running_configs = False
 
     def test_upload_empty_seed_vtysh_keep_and_fresh_preview(self) -> None:
-        self._launch_with("multi", LabChild.launch)
+        self._real_labs("multi")
         source = (
             "from mniplab import mnIPLab\n"
             "def build_network():\n"
@@ -44,7 +43,7 @@ class PythonKeepLabTests(AuthoringAPIFixture):
                 )
                 self.assertEqual(started.status_code, 200, started.text)
                 key = started.json()["key"]
-                lab = registry.lab_service.get(key)
+                lab = registry.lab(key)
                 before = lab.handle.get_running_config("r1")
                 self.assertNotIn("router ospf", before)
                 attachment = lab.handle.node_attachment("r1")
@@ -106,7 +105,7 @@ class PythonKeepLabTests(AuthoringAPIFixture):
                 self.assertEqual(fresh.status_code, 200, fresh.text)
                 key = fresh.json()["key"]
                 self.assertTrue(fresh.json()["preview_valid"])
-                running = registry.lab_service.get(key).handle.get_running_config("r1")
+                running = registry.lab(key).handle.get_running_config("r1")
                 self.assertIn("ospf router-id 192.0.2.9", running)
                 # The kept Seed lives in the draft's package, never in the checkout.
                 self.assertFalse(os.path.exists(os.path.join(REPO_ROOT, "frr-config", "lesson")))
@@ -122,7 +121,7 @@ class PythonKeepLabTests(AuthoringAPIFixture):
 
     def test_exact_copy_empty_start_seed_revision_and_explicit_group_reset(self) -> None:
         """A new exercise preserves student work until an explicit stopped-Lab reset."""
-        self._launch_with("multi", LabChild.launch)
+        self._real_labs("multi")
 
         async def exercise(client: httpx2.AsyncClient) -> None:
             async def call(method: str, path: str, body: dict | None = None) -> dict:
@@ -131,7 +130,7 @@ class PythonKeepLabTests(AuthoringAPIFixture):
                 return response.json()
 
             def configure(key: str, *commands: str) -> str:
-                attachment = registry.lab_service.get(key).handle.node_attachment("r1")
+                attachment = registry.lab(key).handle.node_attachment("r1")
                 args = ["mnexec", "-a", str(attachment.pid), "vtysh"]
                 for command in commands:
                     args.extend(["-c", command])

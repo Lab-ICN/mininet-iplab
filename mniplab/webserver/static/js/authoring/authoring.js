@@ -1,4 +1,4 @@
-import { addressFamilyConflicts, showAddressFamily } from './address-family.js';
+import { addressFamilyConflicts, addressVersions, showAddressFamily } from './address-family.js';
 import { blankGenerator } from './route-generators.js';
 import { nodeIcons, getNodeColor } from '../topology/icons.js';
 import { initHeader, applyHeaderIdentity } from '../ui/header.js';
@@ -12,6 +12,7 @@ import { initPublishDialog } from './publish-dialog.js';
 import { initKeepReview, reviewPreviewChanges, refreshPreviewChanges, previewChangeCount, previewFrr, previewChanges } from './keep-review.js';
 import { initPalette } from './palette.js';
 import { fitCanvasView, initCanvasView } from './canvas-view.js';
+import { placeStubs } from './external-stubs.js';
 import {
     canvasItem, drawCanvas, focusNearestNode, initCanvas, resetCanvasFocus, showSelection,
 } from './canvas.js';
@@ -25,7 +26,7 @@ import {
     runPreview,
 } from './preview.js';
 import {
-    clearFieldError, initNodeDialog, nameProblem, openNodeDialog, showFieldError, validateNode,
+    clearFieldError, initNodeDialog, nameProblem, openNodeDialog, revealControl, showFieldError, validateNode,
 } from './node-dialog.js';
 import { initLinkDialog, openLinkDialog, validateLink } from './link-dialog.js';
 import { initAddressesDialog, openAddressesDialog } from './interfaces.js';
@@ -64,6 +65,12 @@ let routerProtocols = [];
 // Who is signed in: a Preview belongs to its Instructor.
 let username = '';
 let sessionExpired = false;
+// How many times this page has signed in again.
+let signIns = 0;
+// Counts up with every draft asked for: only the newest opens when it arrives.
+let opens = 0;
+// The draft whose unsaveable edits the explorer last asked about discarding.
+let discardAsked = null;
 const sessionDialog = document.getElementById('session-dialog');
 let draft = null;
 const lessonFiles = createLessonFiles({ onChange: () => updateDirtyState() });
@@ -99,7 +106,8 @@ let codeSectionError = null;
 let scriptShown = false;
 let revealBand = false;
 // What only the script knows, drawn read-only, and where unarranged items sit.
-let drawn = { nodes: [], links: [] };
+const noDrawing = () => ({ nodes: [], links: [], externals: [] });
+let drawn = noDrawing();
 let drawnSpots = new Map();
 // A draft just opened fits its view again once its first drawing arrives.
 let fitDrawing = false;
@@ -123,6 +131,7 @@ async function request(url, options = {}) {
     if (sessionExpired) {
         throw Object.assign(new Error('Sign in again to save your edits.'), { status: 401 });
     }
+    const asked = signIns;
     const response = await fetch(url, {
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
@@ -130,7 +139,7 @@ async function request(url, options = {}) {
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
-        if (response.status === 401) recoverSession();
+        if (response.status === 401) recoverSession(asked);
         const detail = body.detail;
         const error = new Error(
             typeof detail === 'string' ? detail : detail?.message || `Request failed (${response.status})`
@@ -145,7 +154,10 @@ async function request(url, options = {}) {
 }
 
 // Keep the editor and its unsaved draft in memory while authentication returns.
-function recoverSession() {
+// `asked` is signIns when the refused request was sent: a refusal that lands
+// after signing in again is about the Session before.
+function recoverSession(asked) {
+    if (asked !== signIns) return;
     if (!username) {
         window.location.href = '/';
         return;
@@ -332,7 +344,7 @@ function openDraft(documentValue) {
         detectPreview(documentValue.id, () => draft?.id === documentValue.id);
     }
     draft = documentValue;
-    drawn = { nodes: [], links: [] };
+    drawn = noDrawing();
     drawnSpots = new Map();
     fitDrawing = true;
     showDrawingNote(null);
@@ -405,6 +417,35 @@ function allNodes() {
 
 function allLinks() {
     return [...(isPython() ? [] : draft.topology.links), ...drawn.links];
+}
+
+// A Canvas draft's own External Interfaces, then what only its script knows. Each is
+// named as the generated script numbers it: after its Node's Links.
+function allExternals() {
+    const own = isPython() ? [] : draft.topology.nodes.flatMap(node => (node.external_interfaces || [])
+        .map((entry, index) => ({
+            id: entry.interface_id, nodeId: node.id, interface: `${node.name}-eth${nextPort(node.id) + index}`,
+            addresses: externalAddresses(entry), readOnly: false, fromCode: false, line: null,
+        })));
+    return [...own, ...drawn.externals];
+}
+
+function externalById(id) {
+    return allExternals().find(entry => entry.id === id);
+}
+
+// An External Interface's addresses as a reader names them; none when it has none yet.
+function externalAddresses(entry) {
+    const addresses = [entry.ipv4, entry.ipv6].filter(Boolean);
+    if (entry.dhcp4) addresses.push('DHCPv4 client');
+    if (entry.dhcp6) addresses.push('DHCPv6 client');
+    return addresses;
+}
+
+// The points the view fits: every Node, and the far end of every stub.
+function fitPoints() {
+    const stubs = placeStubs(allExternals(), positionOf, allNodes(), allLinks());
+    return [...allNodes().map(node => positionOf(node.id)), ...stubs.map(stub => ({ x: stub.x1, y: stub.y1 }))];
 }
 
 function showDrawingNote(note) {
@@ -874,7 +915,9 @@ function collectForm() {
         if (code || 'code_section' in draft) draft.code_section = code;
     }
     draft.catalog.name = document.getElementById('catalog-name').value;
-    draft.catalog.area = document.getElementById('catalog-area').value;
+    const area = document.getElementById('catalog-area');
+    // Until the page has loaded the Areas, the field cannot show the draft's own.
+    if (area.options.length > 1) draft.catalog.area = area.value;
     draft.catalog.description = document.getElementById('catalog-description').value;
     draft.catalog.protocols = document.getElementById('catalog-protocols').value
         .split(',').map(value => value.trim()).filter(Boolean);
@@ -922,14 +965,20 @@ function focusPalette() {
     document.querySelector('#node-palette [tabindex="0"]')?.focus();
 }
 
+// Create a draft and open it; returns whether it opened.
 async function createDraft(sourceId = null, exampleId = null, revise = false, source = null) {
+    const asked = ++opens;
     const created = await request(api, {
         method: 'POST',
         body: JSON.stringify(exampleId ? { example_id: exampleId, revise, ...(source ? { source } : {}) }
             : sourceId ? { source_id: sourceId } : {}),
     });
-    openDraft(created);
+    if (!await switchDraft(created, asked)) {
+        explorer.refresh();
+        return false;
+    }
     focusPalette();
+    return true;
 }
 
 async function stopPreview() {
@@ -1004,11 +1053,26 @@ async function startPreviewLab() {
     }
 }
 
+// Open a draft that was asked for while another stayed open: what was typed in
+// that one since is saved first, or given up only on a yes. `asked` is `opens`
+// when it was asked for; returns whether it opened, not when a later one was.
+async function switchDraft(documentValue, asked) {
+    if (asked !== opens) return false;
+    const leaving = draft;
+    if (leaving && leaving.id !== documentValue.id && await autosave.flush() !== 'saved'
+        && asked === opens && discardAsked !== leaving
+        && !window.confirm('Discard edits that cannot be saved and open the other draft?')) return false;
+    if (asked !== opens) return false;
+    openDraft(documentValue);
+    return true;
+}
+
 async function openDraftById(draftId) {
+    const asked = ++opens;
     try {
-        openDraft(await request(`${api}/${encodeURIComponent(draftId)}`));
+        await switchDraft(await request(`${api}/${encodeURIComponent(draftId)}`), asked);
     } catch (error) {
-        announce(error.message, true);
+        if (asked === opens) announce(error.message, true);
     }
 }
 
@@ -1059,7 +1123,7 @@ async function removeDraft(item) {
 
 async function startFromExample(example, revise, source = null) {
     try {
-        await createDraft(null, example.id, revise, source);
+        if (!await createDraft(null, example.id, revise, source)) return;
         if (example.kind === 'python' || source === 'recipe') pythonEditor.showLine(1, { focus: true });
         if (source === 'canvas') {
             announce(`Started from the Canvas version of ${example.name}. The Canvas definition can differ from the shipped recipe.`);
@@ -1233,10 +1297,11 @@ async function refreshPython() {
 
 async function downloadPackage() {
     if (!await draftSaved()) return;
+    const asked = signIns;
     try {
         const response = await fetch(pythonUrl('python.zip'), { credentials: 'same-origin' });
         if (!response.ok) {
-            if (response.status === 401) recoverSession();
+            if (response.status === 401) recoverSession(asked);
             const body = await response.json().catch(() => ({}));
             throw new Error(typeof body.detail === 'string' ? body.detail : `Download failed (${response.status})`);
         }
@@ -1467,6 +1532,7 @@ document.getElementById('session-form').addEventListener('submit', async event =
             throw new Error('This account no longer has the Instructor role. Your edits remain in this page.');
         }
         sessionExpired = false;
+        signIns += 1;
         document.getElementById('session-recovery').hidden = true;
         sessionDialog.close();
         if (draft && autosave.state !== 'saved') autosave.edit();
@@ -1518,7 +1584,7 @@ const focusLink = linkId => canvasItem('link', linkId)?.focus();
 
 // A drawn Node or Link, which only its script changes.
 function readOnlyItem(kind, id) {
-    const item = kind === 'link' ? linkById(id) : nodeById(id);
+    const item = kind === 'link' ? linkById(id) : kind === 'external' ? externalById(id) : nodeById(id);
     return item?.readOnly ? item : null;
 }
 
@@ -1545,10 +1611,20 @@ function followSelection(kind, id) {
     showScriptLine(item.line);
 }
 
+// An External Interface opens its Node's dialog with that Interface's address in view.
+function openExternal(id) {
+    const entry = externalById(id);
+    if (!entry) return;
+    openNodeDialog(entry.nodeId);
+    const version = addressVersions(draft.address_family).includes(4) ? 4 : 6;
+    revealControl(`iface-${id}-ipv${version}`);
+}
+
 const openItem = (kind, id) => {
     const item = readOnlyItem(kind, id);
     if (item) showWhereMade(item);
     else if (kind === 'link') openLinkDialog(id);
+    else if (kind === 'external') openExternal(id);
     else openNodeDialog(id);
 };
 initCanvas({
@@ -1560,7 +1636,11 @@ initCanvas({
     linkLabel: link => `${linkTitle(link)}, Interfaces ${interfaceName(link.ends[0])} and ${interfaceName(link.ends[1])}`,
     iconPath,
     color: nodeColor,
-    select: (kind, id) => (kind === 'link' ? selectLink(id) : selectNode(id)),
+    select: (kind, id) => {
+        if (kind === 'link') selectLink(id);
+        else selectNode(kind === 'external' ? externalById(id)?.nodeId ?? null : id);
+    },
+    externals: allExternals,
     open: openItem,
     remove: (kind, id) => refuseReadOnly(kind, id)
         || (kind === 'link' ? removeLink(id) : removeNode(id)),
@@ -1595,6 +1675,7 @@ initSelection({
     describeNode,
     linkTitle,
     interfaceName,
+    externals: () => allExternals(),
     relationships: nodeId => (readOnlyItem('host', nodeId) ? [] : relationshipsOf(draft.topology, nodeId)),
     // The Selection's actions leave connect mode first.
     edit: (kind, id, trigger) => {
@@ -1674,7 +1755,7 @@ initAddressesDialog({
     canvasItem,
 });
 bindCanvasDrop();
-initCanvasView(() => (draft ? allNodes().map(node => positionOf(node.id)) : []));
+initCanvasView(() => (draft ? fitPoints() : []));
 document.getElementById('canvas-auto-arrange').addEventListener('click', autoArrangeNodes);
 initKeepReview({
     request,
@@ -1715,7 +1796,11 @@ initGuideDialog();
 const explorer = initLabsExplorer({
     listDrafts: loadDraftList,
     currentId: () => draft?.id,
-    settle: async () => !draft || await autosave.flush() === 'saved',
+    settle: async () => {
+        const saved = !draft || await autosave.flush() === 'saved';
+        discardAsked = saved ? null : draft;
+        return saved;
+    },
     open: openDraftById,
     announce,
     create: async () => {
@@ -1758,13 +1843,17 @@ try {
     const { areas } = await request('/api/examples');
     const areaSelect = document.getElementById('catalog-area');
     areas.forEach(area => areaSelect.add(new Option(area, area)));
+    // A draft opened while this loaded had no Areas to choose from yet.
+    if (draft) areaSelect.value = draft.catalog.area || '';
     const drafts = await loadDraftList();
-    document.getElementById('authoring-status').textContent = 'Shared drafts are ready.';
+    document.getElementById('authoring-status').textContent = draft ? '' : 'Shared drafts are ready.';
     const adaptId = new URLSearchParams(window.location.search).get('adapt');
     if (adaptId) {
         await createDraft(null, adaptId);
         window.history.replaceState(null, '', '/authoring');
         announce('Created an editable draft from the Lab Example. Publish as new to keep the original.');
+    } else if (draft) {
+        // Started or opened while the page loaded: it stays, with its unsaved edits.
     } else if (wasClosed()) {
         document.getElementById('authoring-status').textContent = NO_DRAFT_OPEN;
     } else if (drafts.length) {

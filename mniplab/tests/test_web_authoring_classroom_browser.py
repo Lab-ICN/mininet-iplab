@@ -86,6 +86,8 @@ class ClassroomJourney(ClassroomFixture):
                 exact=True,
             ),
         )
+        # The draft opened before stays on show, and takes the typing, until the new one arrives.
+        expect(instructor.get_by_label("Catalog name")).to_have_value("Static Routing Lab")
         activate(instructor, instructor.get_by_role("button", name="Details", exact=True))
         enter_text(
             instructor, instructor.get_by_label("Catalog name"), "Classroom routing"
@@ -205,6 +207,8 @@ class ClassroomJourney(ClassroomFixture):
                 exact=True,
             ),
         )
+        # A revision has the lesson's name too: only the explorer folding says it is open.
+        expect(instructor.get_by_role("button", name="Labs", exact=True)).to_have_attribute("aria-expanded", "false")
         activate(instructor, instructor.get_by_role("button", name="Details", exact=True))
         activate(instructor, instructor.get_by_role("tab", name="Guide", exact=True))
         enter_text(
@@ -280,7 +284,7 @@ class RealClassroomJourneyTests(ClassroomJourney):
                 running.get_by_role("menuitem", name="Configure link", exact=True),
             )
             dialog = running.get_by_role("dialog", name="Configure Link", exact=True)
-            enter_text(running, dialog.get_by_label("Delay (ms):"), delay)
+            enter_text(running, dialog.get_by_label("Delay:"), delay)
             activate(running, dialog.get_by_role("button", name="Apply Configuration"))
             expect(dialog).to_be_hidden()
         activate(running, running.get_by_role("link", name="Lab Authoring", exact=True))
@@ -392,14 +396,14 @@ class RealClassroomJourneyTests(ClassroomJourney):
         self.assertIn("192.168.1.0/24", routes["output"])
         self.assertNotIn("192.168.2.0/24", routes["output"])
         self.assertNotIn("ip route 192.168.2.0/24",
-                         registry.lab_service.get(key).handle.get_running_config("r1"))
-        attachment = registry.lab_service.get(key).handle.node_attachment("r1")
+                         registry.lab(key).handle.get_running_config("r1"))
+        attachment = registry.lab(key).handle.node_attachment("r1")
         edited = subprocess.run(["mnexec", "-a", str(attachment.pid), "vtysh", "-c",
                                  "configure terminal", "-c", "ip route 192.168.2.0/24 10.10.1.2"],
                                 capture_output=True, text=True, timeout=10)
         self.assertEqual(edited.returncode, 0, edited.stdout + edited.stderr)
         self.assertIn("ip route 192.168.2.0/24 10.10.1.2",
-                      registry.lab_service.get(key).handle.get_running_config("r1"))
+                      registry.lab(key).handle.get_running_config("r1"))
         refused = learner.request.get(f"{self.base_url}/api/authoring/drafts")
         self.assertEqual(refused.status, 403)
         instructor.screenshot(path="/tmp/authoring14-empty-copy-published.png", full_page=True)

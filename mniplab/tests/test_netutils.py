@@ -119,6 +119,19 @@ class NetworkTestServiceLinkConfigTests(unittest.TestCase):
         result = NetworkTestService.parse_link_config_params(["delay=10"])
         self.assertEqual(result["delay"], "10ms")
 
+    def test_parse_params_keeps_the_duration_unit(self):
+        for given, parsed in (("1s", "1s"), ("500us", "500us"), ("1.5ms", "1.5ms"), ("10", "10ms")):
+            with self.subTest(given=given):
+                result = NetworkTestService.parse_link_config_params([f"delay={given}", f"jitter={given}"])
+                self.assertEqual((result["delay"], result["jitter"]), (parsed, parsed))
+
+    def test_parse_params_rejects_what_is_not_a_duration(self):
+        for param in ("delay=", "delay=fast", "delay=1m", "jitter="):
+            with self.subTest(param=param):
+                with self.assertRaises(ValueError) as ctx:
+                    NetworkTestService.parse_link_config_params(["delay=5ms", param])
+                self.assertIn("needs a duration such as 10ms", str(ctx.exception))
+
     def test_parse_params_adds_percent_suffix(self):
         result = NetworkTestService.parse_link_config_params(["loss=5"])
         self.assertEqual(result["loss"], "5%")
@@ -205,6 +218,16 @@ class NetworkTestServiceLinkConfigTests(unittest.TestCase):
         with self.assertRaises(ValueError) as ctx:
             NetworkTestService.configure_link(lab, "r1", "r2")
         self.assertIn("No link found", str(ctx.exception))
+
+    def test_link_config_on_an_external_interface_is_the_no_such_link_refusal(self):
+        # An External Interface is no Link: it is never in lab.links, so
+        # naming its Router and any other Node finds no Link to condition.
+        lab = Mock()
+        lab.get.side_effect = [Mock(), Mock()]
+        lab.links = []
+        with self.assertRaises(ValueError) as ctx:
+            NetworkTestService.configure_link(lab, "r1", "h2", delay="10ms")
+        self.assertIn("No link found between r1 and h2", str(ctx.exception))
 
     def test_configure_link_rejects_jitter_without_delay(self):
         lab = Mock()

@@ -14,6 +14,7 @@ import time
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from mininet.log import info
+from mniplab.link_condition import DEFAULT_SCHEDULER
 from mniplab.logging import get_logger
 from mniplab.router import FRRouter
 from mniplab.utils import host_network_refusal, lives_in_host_network
@@ -28,6 +29,13 @@ logger = get_logger(__name__)
 # takes the same units; keep the two in step. Whitespace around and inside the
 # duration is ignored, so "10 ms" is applied as "10ms".
 _DURATION = re.compile(r"\s*(\d+(?:\.\d+)?)\s*(us|ms|s)?\s*")
+
+# A root qdisc somebody added. The kernel's own default has handle 0: and
+# cannot be deleted.
+_ADDED_ROOT_QDISC = re.compile(r"^qdisc \S+ (?!0:)[0-9a-f]+: root\b", re.MULTILINE)
+
+# Mininet ignores a bandwidth above this and only logs it (TCIntf.bwParamMax).
+_MAX_BANDWIDTH_MBPS = 1000
 
 
 def _checked_duration(field: str, duration: Optional[str]) -> Optional[str]:
@@ -51,6 +59,52 @@ def _checked_duration(field: str, duration: Optional[str]) -> Optional[str]:
         raise ValueError(f"{field} needs a duration such as 10ms")
     number, unit = match.groups()
     return f"{number}{unit or 'ms'}"
+
+
+def _checked_loss(loss: Optional[str]) -> Optional[float]:
+    """Read a Link Condition loss.
+
+    Args:
+        loss: The percentage as given, with or without ``%``, or None.
+
+    Returns:
+        The percentage, or None when there is no loss to apply.
+
+    Raises:
+        ValueError: If the loss is not a number from 0 to 100.
+    """
+    if not loss:
+        return None
+    try:
+        percent = float(loss.replace('%', '').strip())
+    except ValueError:
+        percent = -1.0
+    if not 0 <= percent <= 100:
+        raise ValueError("loss needs a percentage from 0 to 100")
+    return percent or None
+
+
+def _checked_bandwidth(bandwidth: Optional[str]) -> Optional[float]:
+    """Read a Link Condition bandwidth.
+
+    Args:
+        bandwidth: The rate as given, with or without its Mbps unit, or None.
+
+    Returns:
+        The bandwidth in Mbps, or None when unset.
+
+    Raises:
+        ValueError: If the bandwidth is not a rate Mininet would apply.
+    """
+    if not bandwidth:
+        return None
+    try:
+        mbps = float(bandwidth.replace('Mbps', '').replace('mbps', '').replace('Mbit', '').strip())
+    except ValueError:
+        mbps = 0.0
+    if not 0 < mbps <= _MAX_BANDWIDTH_MBPS:
+        raise ValueError(f"bandwidth needs Mbps above 0, up to {_MAX_BANDWIDTH_MBPS}")
+    return mbps
 
 
 def _format_bandwidth(bps: float) -> str:
@@ -175,10 +229,10 @@ class NetworkTestService:
 
             key, value = param.split('=', 1)
 
-            if key == 'delay':
-                config['delay'] = value if value.endswith('ms') else f'{value}ms'
-            elif key == 'jitter':
-                config['jitter'] = value if value.endswith('ms') else f'{value}ms'
+            if key in ('delay', 'jitter'):
+                if not value:
+                    raise ValueError(f'{key} needs a duration such as 10ms')
+                config[key] = _checked_duration(key, value)
             elif key == 'loss':
                 config['loss'] = value if value.endswith('%') else f'{value}%'
             elif key == 'bw':
@@ -227,13 +281,17 @@ class NetworkTestService:
         return tc_params
 
     @staticmethod
-    def configure_link(lab, node1: str, node2: str,
+    def configure_link(lab: 'mnIPLab', node1: str, node2: str,
                        delay: Optional[str] = None,
                        jitter: Optional[str] = None,
                        loss: Optional[str] = None,
                        bandwidth: Optional[str] = None,
                        scheduler: str = 'hfsc') -> dict:
-        """Configure link parameters between two nodes.
+        """Set the quality of the Link between two Nodes.
+
+        The values given are the whole of it: one left out is removed, from
+        the Link and from its recorded Link Condition alike, so giving none
+        resets the Link. Whether the Link is up or down is not touched.
 
         Args:
             lab: mnIPLab network instance.
@@ -257,6 +315,8 @@ class NetworkTestService:
             raise ValueError(f"Invalid scheduler: {scheduler}")
         delay = _checked_duration('delay', delay)
         jitter = _checked_duration('jitter', jitter)
+        loss_percent = _checked_loss(loss)
+        mbps = _checked_bandwidth(bandwidth)
 
         n1 = lab.get(node1)
         n2 = lab.get(node2)
@@ -272,16 +332,14 @@ class NetworkTestService:
             if (link.intf1.node == n1 and link.intf2.node == n2) or \
                (link.intf1.node == n2 and link.intf2.node == n1):
                 config_params: Dict[str, Any] = {}
-                if bandwidth:
-                    bw_val = bandwidth.replace('Mbps', '').replace('mbps', '').replace('Mbit', '').strip()
-                    config_params['bw'] = float(bw_val)
+                if mbps:
+                    config_params['bw'] = mbps
                 if delay:
                     config_params['delay'] = delay
                 if jitter:
                     config_params['jitter'] = jitter
-                if loss:
-                    loss_val = loss.replace('%', '').strip()
-                    config_params['loss'] = float(loss_val)
+                if loss_percent:
+                    config_params['loss'] = loss_percent
                 if 'bw' in config_params:
                     if scheduler == 'hfsc':
                         config_params['use_hfsc'] = True
@@ -292,7 +350,10 @@ class NetworkTestService:
                 lab.link_conditions.get(n1.name, n2.name)
 
                 for intf in (link.intf1, link.intf2):
-                    NetworkTestService._apply_and_check(intf, config_params, node1, node2)
+                    if config_params:
+                        NetworkTestService._apply_and_check(intf, config_params, node1, node2)
+                    else:
+                        NetworkTestService._clear_and_check(intf, node1, node2)
                 link_found = True
                 break
 
@@ -304,24 +365,23 @@ class NetworkTestService:
             result_config['delay'] = delay
         if jitter:
             result_config['jitter'] = jitter
-        if loss:
+        if loss and loss_percent:
             result_config['loss'] = loss if loss.endswith('%') else f'{loss}%'
         if bandwidth:
             result_config['bandwidth'] = bandwidth
             result_config['scheduling'] = scheduler.upper()
 
         # Record only what actually applied. Reached only when every interface
-        # accepted the change, so intent never outruns reality.
-        recorded: Dict[str, Any] = {
-            key: result_config[key]
-            for key in ('delay', 'jitter', 'loss')
-            if key in result_config
-        }
-        if 'bw' in config_params:
-            recorded['bandwidth'] = config_params['bw']
-            recorded['scheduler'] = scheduler
-        if recorded:
-            lab.link_conditions.set_impairment(n1.name, n2.name, **recorded)
+        # accepted the change, so intent never outruns reality. Every field is
+        # recorded, because traffic control has just replaced every one.
+        lab.link_conditions.set_impairment(
+            n1.name, n2.name,
+            delay=result_config.get('delay'),
+            jitter=result_config.get('jitter'),
+            loss=result_config.get('loss'),
+            bandwidth=mbps,
+            scheduler=scheduler if mbps else DEFAULT_SCHEDULER,
+        )
 
         return {"success": True, "link": f"{node1} <-> {node2}", "config": result_config}
 
@@ -351,10 +411,34 @@ class NetworkTestService:
                 f"({node1} <-> {node2}): {'; '.join(failures)}"
             )
 
+    @staticmethod
+    def _clear_and_check(intf: Any, node1: str, node2: str) -> None:
+        """Remove an interface's traffic control and verify it went.
+
+        Mininet's own ``config()`` returns early when there is nothing to
+        apply and leaves the old traffic control in place.
+
+        Args:
+            intf: Interface to clear.
+            node1: First node name, for the error message.
+            node2: Second node name, for the error message.
+
+        Raises:
+            ValueError: If traffic control refused the removal.
+        """
+        if not _ADDED_ROOT_QDISC.search(intf.tc('%s qdisc show dev %s')):
+            return
+        failure = intf.tc('%s qdisc del dev %s root').strip()
+        if failure:
+            raise ValueError(
+                f"Failed to reset link condition on {intf.name} "
+                f"({node1} <-> {node2}): {failure}"
+            )
+
     # --- Ping / Traceroute / Iperf -----------------------------------------
 
     @staticmethod
-    def _resolve_destination(lab, destination: str, ipv6: bool = False) -> str:
+    def _resolve_destination(lab: 'mnIPLab', destination: str, ipv6: bool = False) -> str:
         """Turn a destination that is a Node's name into that Node's address.
 
         Network Tools never relies on the Lab's hosts file. A destination that
@@ -391,7 +475,7 @@ class NetworkTestService:
         return address
 
     @staticmethod
-    def run_ping(lab, source: str, destination: str, count: int = 4, ipv6: bool = False) -> dict:
+    def run_ping(lab: 'mnIPLab', source: str, destination: str, count: int = 4, ipv6: bool = False) -> dict:
         target = NetworkTestService.resolve_test_target(lab, source, destination, ipv6=ipv6)
         src = lab.get(source)
         family = '-6 ' if ipv6 else ''
@@ -399,7 +483,7 @@ class NetworkTestService:
         return {"success": True, "output": result}
 
     @staticmethod
-    def run_traceroute(lab, source: str, destination: str, ipv6: bool = False,
+    def run_traceroute(lab: 'mnIPLab', source: str, destination: str, ipv6: bool = False,
                        resolve: bool = False) -> dict:
         target = NetworkTestService.resolve_test_target(lab, source, destination, ipv6=ipv6)
         src = lab.get(source)
@@ -411,7 +495,7 @@ class NetworkTestService:
         return {"success": True, "output": result}
 
     @staticmethod
-    def run_iperf(lab, server: str, client: str) -> dict:
+    def run_iperf(lab: 'mnIPLab', server: str, client: str) -> dict:
         srv = lab.get(server)
         cli = lab.get(client)
         if not srv or not cli:
@@ -428,7 +512,7 @@ class NetworkTestService:
             return {"success": False, "detail": f"Iperf test failed: {str(e)}"}
 
     @staticmethod
-    def run_iperf3(lab, server: str, client: str, seconds: int = 10,
+    def run_iperf3(lab: 'mnIPLab', server: str, client: str, seconds: int = 10,
                    protocol: str = 'tcp', json_output: bool = False) -> dict:
         srv = lab.get(server)
         cli = lab.get(client)
@@ -497,7 +581,7 @@ class RoutingQueryService:
     """Queries FRR routing state from router nodes."""
 
     @staticmethod
-    def get_node_routes(lab, node_name: str, ip_version: Optional[str] = None) -> dict:
+    def get_node_routes(lab: 'mnIPLab', node_name: str, ip_version: Optional[str] = None) -> dict:
         node = lab.get(node_name)
         if not node:
             raise ValueError(f"Node not found: {node_name}")
@@ -518,7 +602,7 @@ class RoutingQueryService:
         return {"success": True, "output": output}
 
     @staticmethod
-    def get_node_ospf(lab, node_name: str) -> dict:
+    def get_node_ospf(lab: 'mnIPLab', node_name: str) -> dict:
         neighbors = RoutingQueryService.run_vtysh(lab, node_name, "show ip ospf neighbor")
         routes = RoutingQueryService.run_vtysh(lab, node_name, "show ip ospf route")
         output = "--- OSPF Neighbors ---\n"
@@ -527,7 +611,7 @@ class RoutingQueryService:
         return {"success": True, "output": output}
 
     @staticmethod
-    def get_node_bgp(lab, node_name: str) -> dict:
+    def get_node_bgp(lab: 'mnIPLab', node_name: str) -> dict:
         summary = RoutingQueryService.run_vtysh(lab, node_name, "show bgp summary")
         routes = RoutingQueryService.run_vtysh(lab, node_name, "show bgp")
         output = "--- BGP Summary ---\n"
@@ -536,7 +620,7 @@ class RoutingQueryService:
         return {"success": True, "output": output}
 
     @staticmethod
-    def run_vtysh(lab, node_name: str, command: str) -> dict:
+    def run_vtysh(lab: 'mnIPLab', node_name: str, command: str) -> dict:
         node = lab.get(node_name)
         if not node:
             raise ValueError(f"Node not found: {node_name}")

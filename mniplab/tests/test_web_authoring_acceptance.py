@@ -123,6 +123,7 @@ class ClassroomRevisionTests(AuthoringAPIFixture):
                 running = registry.lab_service.lab_of("learner1")
                 assert running is not None
                 self.assertEqual(running.key, group_lab)
+                assert running.child is not None
                 self.assertTrue(running.child.alive)
                 pinned = await client.get("/api/load_guide",
                                           params={"example": example_id, "key": group_lab})
@@ -239,6 +240,7 @@ class LearnerBoundaryTests(AuthoringAPIFixture):
             self.assertEqual(stored_files(self.storage.name), before)
             running = registry.lab_service.get(started["key"])
             assert running is not None
+            assert running.child is not None
             self.assertTrue(running.child.alive)
 
         self._as("instructor", instructor)
@@ -270,7 +272,8 @@ class ShippedExampleAdaptTests(AuthoringAPIFixture):
         proven = AuthoringRepository(os.path.join(self.storage.name, "proven"))
 
         families = {"dhcp-lab": "dual", "static-lab": "dual", "dns-lab": "dual", "dnssec-lab": "dual",
-                    "nat-lab": "dual"}
+                    "nat-lab": "dual", "transit-isp-lab": "dual",
+                    "transit-customer-lab": "dual"}
 
         async def exercise(client: httpx2.AsyncClient) -> None:
             catalog = (await client.get("/api/examples")).json()["examples"]
@@ -286,7 +289,7 @@ class ShippedExampleAdaptTests(AuthoringAPIFixture):
                     self.assertIsNone(draft["catalog"]["id"])
                     self.assertEqual(draft["catalog"]["name"], entries[example_id]["name"])
                     self.assertFalse(draft["preview_valid"])
-                    self.assertEqual(draft["schema_version"], 3)
+                    self.assertEqual(draft["schema_version"], 4)
                     self.assertEqual(draft["address_family"], families.get(example_id, "ipv4"))
                     self.assertEqual(draft["persistent_config"],
                                      entries[example_id].get("persistent_config", False))
