@@ -178,9 +178,33 @@ function isRouterLink(link) {
         : appState.currentTopology?.nodes?.find(n => n.id === end)?.type) === 'router');
 }
 
+// "3.0.1.2/24" is the subnet "3.0.1.0/24" and the host part ".2"; null for anything else.
+function splitAddress(address) {
+    const [ip, bits] = (address || '').split('/');
+    const prefix = Number(bits);
+    if (!(prefix >= 8 && prefix <= 30)) return null;
+    const octets = ip.split('.').map(Number);
+    const number = octets.reduce((n, octet) => n * 256 + octet, 0);
+    const network = number - (number % 2 ** (32 - prefix));
+    const dotted = [24, 16, 8, 0].map(shift => Math.floor(network / 2 ** shift) % 256).join('.');
+    return { subnet: `${dotted}/${prefix}`, host: `.${octets.slice(Math.floor(prefix / 8)).join('.')}` };
+}
+
+// The subnet both ends of a Router Link are in, or null: then each end shows its whole
+// address, so a wrong one stands out.
+function sharedSubnet(link) {
+    if (!isRouterLink(link)) return null;
+    const ends = [link.source_addresses, link.target_addresses].map(ipv4);
+    if (ends.some(addresses => addresses.length !== 1)) return null;
+    const [a, b] = ends.map(addresses => splitAddress(addresses[0]));
+    return a && b && a.subnet === b.subnet ? a.subnet : null;
+}
+
 function linkEndText(link, end) {
     const intf = end === 'source' ? link.source_intf : link.target_intf;
     const addresses = (end === 'source' ? link.source_addresses : link.target_addresses) || [];
+    // The subnet is written once, mid-Link, so the ends only need their host part.
+    if (sharedSubnet(link)) return splitAddress(ipv4(addresses)[0]).host;
     // Elsewhere only between Routers, IPv4 only: host and switch Links are too short for it.
     const shown = isInternetLink(link) ? addresses : isRouterLink(link) ? ipv4(addresses) : [];
     return [intf, ...shown].filter(Boolean).join(' ');
@@ -845,6 +869,10 @@ export function renderTopology(data) {
         .attr('class', 'link-label target-label')
         .attr('dy', -5);
 
+    labelsEnter.append('text')
+        .attr('class', 'link-label subnet-label')
+        .attr('dy', -5);
+
     appState.labelElements = labelsEnter.merge(labels);
 
     // Update interface labels text
@@ -855,6 +883,10 @@ export function renderTopology(data) {
     appState.labelElements.select('.target-label')
         .text(d => linkEndText(d, 'target'))
         .style('display', d => (appState.showInterfaceLabels || isInternetLink(d)) ? 'block' : 'none');
+
+    appState.labelElements.select('.subnet-label')
+        .text(d => sharedSubnet(d) || '')
+        .style('display', appState.showInterfaceLabels ? 'block' : 'none');
 
     // Render switch VLAN pill badges on links
     appState.labelElements.each(function (d) {
@@ -1169,6 +1201,18 @@ export function ticked() {
                 return d.target.y - (dy / l) * nodeRadius;
             });
 
+        appState.labelElements.select('.subnet-label')
+            .attr('x', d => (d.source.x + d.target.x) / 2)
+            .attr('y', d => (d.source.y + d.target.y) / 2);
+
+        // A short Link has no room for two names beside its Node icons; dragging a Node
+        // further out brings them back.
+        appState.labelElements.each(function (d) {
+            const cramped = !isRouterLink(d) && !isInternetLink(d)
+                && Math.hypot(d.target.x - d.source.x, d.target.y - d.source.y) < 150;
+            d3.select(this).selectAll('.link-label').attr('visibility', cramped ? 'hidden' : null);
+        });
+
         const vlanBadgeOffset = 88;
 
         appState.labelElements.select('.source-vlan-badge')
@@ -1269,7 +1313,13 @@ function instructorOutside() {
 }
 
 // The lines of an External Interface's state, top to bottom, each with its colour class.
+// The address sits under the state, not on the stub, which is too short to hold it.
 function externalStateLines(entry) {
+    return [...stateLines(entry), ...ipv4(entry.addresses).map(address =>
+        ({ text: `${entry.interface} ${address}`, kind: 'external-line-address' }))];
+}
+
+function stateLines(entry) {
     if (entry.state === 'link_up') {
         return [
             { text: `Cross-connect ${entry.cross_connect}`, kind: 'external-line-name' },
@@ -1389,13 +1439,14 @@ function renderExternalInterfaces(entries) {
     appState.externalElements.select('title')
         .text(d => externalSentence(d));
     appState.externalElements.select('.external-stub-label')
-        .text(d => [d.interface, ...ipv4(d.addresses)].join(' '))
+        .text(d => ipv4(d.addresses).length ? '' : d.interface)
         .style('display', appState.showInterfaceLabels ? 'block' : 'none');
     appState.externalElements.select('.external-marker-text').each(function (d) {
         d3.select(this).selectAll('tspan')
             .data(externalStateLines(d))
             .join('tspan')
             .attr('class', line => line.kind)
+            .style('display', line => line.kind === 'external-line-address' && !appState.showInterfaceLabels ? 'none' : null)
             .text(line => line.text);
         d.wordsWidth = Math.max(0, ...d3.select(this).selectAll('tspan').nodes().map(t => t.getComputedTextLength()));
     });
@@ -1444,6 +1495,7 @@ function refreshLinkAddresses(links) {
         d.target_addresses = link.target_addresses;
         d3.select(this).select('.source-label').text(linkEndText(d, 'source'));
         d3.select(this).select('.target-label').text(linkEndText(d, 'target'));
+        d3.select(this).select('.subnet-label').text(sharedSubnet(d) || '');
     });
 }
 

@@ -11,8 +11,10 @@ Router border punya garis pendek ke luar gambar. Itulah link nyata ke Lab lain, 
 otomatis saat Lab menyala. *Far end down* berarti Lab di seberangnya sedang mati.
 
 Untuk melihat alamat IP di link antar-router dan link ke AS lain, buka menu **View** pada topologi dan
-aktifkan **Node Interfaces**. Alamat yang Anda pasang muncul di ujung link dalam waktu sekitar 10 detik.
-Hanya IPv4 yang ditampilkan.
+aktifkan **Node Interfaces**. Alamat muncul dalam waktu sekitar 10 detik: subnet di tengah link dan angka host
+(`.1`, `.2`) di kedua ujungnya. Bila kedua ujung tidak satu subnet, tiap ujung menampilkan alamat lengkap,
+jadi periksa lagi alamat atau mask-nya. Hanya IPv4 yang ditampilkan. Nama port di link pendek muncul bila
+node-nya digeser lebih jauh.
 
 ### Membuka perangkat
 

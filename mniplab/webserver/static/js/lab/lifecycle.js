@@ -645,5 +645,7 @@ export function handleInterfacesToggle(e) {
     if (appState.externalElements) {
         appState.externalElements.select('.external-stub-label')
             .style('display', appState.showInterfaceLabels ? 'block' : 'none');
+        appState.externalElements.selectAll('.external-line-address')
+            .style('display', appState.showInterfaceLabels ? null : 'none');
     }
 }
