@@ -178,26 +178,30 @@ function isRouterLink(link) {
         : appState.currentTopology?.nodes?.find(n => n.id === end)?.type) === 'router');
 }
 
-// "3.0.1.2/24" is the subnet "3.0.1.0/24" and the host part ".2"; null for anything else.
+// "3.0.1.2/24" is the subnet "3.0.1.0/24" and the host part ".2"; null for anything else,
+// and for the subnet's own and broadcast addresses, which no Interface can use.
 function splitAddress(address) {
     const [ip, bits] = (address || '').split('/');
     const prefix = Number(bits);
     if (!(prefix >= 8 && prefix <= 30)) return null;
     const octets = ip.split('.').map(Number);
     const number = octets.reduce((n, octet) => n * 256 + octet, 0);
-    const network = number - (number % 2 ** (32 - prefix));
+    const size = 2 ** (32 - prefix);
+    const offset = number % size;
+    if (offset === 0 || offset === size - 1) return null;
+    const network = number - offset;
     const dotted = [24, 16, 8, 0].map(shift => Math.floor(network / 2 ** shift) % 256).join('.');
     return { subnet: `${dotted}/${prefix}`, host: `.${octets.slice(Math.floor(prefix / 8)).join('.')}` };
 }
 
-// The subnet both ends of a Router Link are in, or null: then each end shows its whole
-// address, so a wrong one stands out.
+// The subnet both ends of a Router Link are in, each at its own address, or null: then each
+// end shows its whole address, so a wrong one stands out.
 function sharedSubnet(link) {
     if (!isRouterLink(link)) return null;
     const ends = [link.source_addresses, link.target_addresses].map(ipv4);
     if (ends.some(addresses => addresses.length !== 1)) return null;
     const [a, b] = ends.map(addresses => splitAddress(addresses[0]));
-    return a && b && a.subnet === b.subnet ? a.subnet : null;
+    return a && b && a.subnet === b.subnet && a.host !== b.host ? a.subnet : null;
 }
 
 function linkEndText(link, end) {
@@ -205,9 +209,10 @@ function linkEndText(link, end) {
     const addresses = (end === 'source' ? link.source_addresses : link.target_addresses) || [];
     // The subnet is written once, mid-Link, so the ends only need their host part.
     if (sharedSubnet(link)) return splitAddress(ipv4(addresses)[0]).host;
-    // Elsewhere only between Routers, IPv4 only: host and switch Links are too short for it.
-    const shown = isInternetLink(link) ? addresses : isRouterLink(link) ? ipv4(addresses) : [];
-    return [intf, ...shown].filter(Boolean).join(' ');
+    // Between Routers, the address or, until there is one, the name: both together run into
+    // the next Link's. Host and switch Links are too short for an address.
+    if (isRouterLink(link)) return ipv4(addresses).join(' ') || intf || '';
+    return [intf, ...(isInternetLink(link) ? addresses : [])].filter(Boolean).join(' ');
 }
 
 export function getNodeAriaLabel(d) {
@@ -813,6 +818,17 @@ export function renderTopology(data) {
 
     links.exit().remove();
 
+    // A thin line is hard to press, and a dashed (down) one misses in its gaps, so a wide
+    // unseen line under each Link passes the press on.
+    appState.linkHitElements = linkLayer.selectAll('.link-hit')
+        .data(data.links, d => `${d.source.id}-${d.target.id}`)
+        .join(enter => enter.insert('line', ':first-child').attr('class', 'link-hit'))
+        .on('click', (event, d) => {
+            event.stopPropagation();
+            appState.linkElements.filter(link => link === d).node()
+                ?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: event.clientX, clientY: event.clientY }));
+        });
+
     const linksEnter = links.enter()
         .append('line')
         .attr('class', 'link')
@@ -1159,11 +1175,11 @@ export function renderTopology(data) {
 
 export function ticked() {
     if (appState.linkElements) {
-        appState.linkElements
+        [appState.linkElements, appState.linkHitElements].forEach(lines => lines
             .attr('x1', d => d.source.x)
             .attr('y1', d => d.source.y)
             .attr('x2', d => d.target.x)
-            .attr('y2', d => d.target.y);
+            .attr('y2', d => d.target.y));
     }
 
     if (appState.labelElements) {
@@ -1208,9 +1224,14 @@ export function ticked() {
         // A short Link has no room for two names beside its Node icons; dragging a Node
         // further out brings them back.
         appState.labelElements.each(function (d) {
-            const cramped = !isRouterLink(d) && !isInternetLink(d)
-                && Math.hypot(d.target.x - d.source.x, d.target.y - d.source.y) < 150;
-            d3.select(this).selectAll('.link-label').attr('visibility', cramped ? 'hidden' : null);
+            const dx = d.target.x - d.source.x;
+            const dy = d.target.y - d.source.y;
+            const cramped = !isRouterLink(d) && !isInternetLink(d) && Math.hypot(dx, dy) < 150;
+            // On a level Link the VLAN badges are beside the names, so the names go above them.
+            const besideBadge = (d.source_vlan || d.target_vlan) && Math.abs(dy) < Math.abs(dx) / 2;
+            d3.select(this).selectAll('.link-label')
+                .attr('visibility', cramped ? 'hidden' : null)
+                .attr('dy', besideBadge ? -10 : -5);
         });
 
         const vlanBadgeOffset = 88;
@@ -1320,6 +1341,12 @@ function externalStateLines(entry) {
 }
 
 function stateLines(entry) {
+    // Stubs fanned about one Node are too close for three lines each, so the state joins the name.
+    if (entry.crowded && entry.state !== 'no_carrier') {
+        const [state, kind] = entry.state === 'disabled' ? ['disabled', 'external-line-quiet']
+            : entry.far_end === 'up' ? ['link up', 'external-line-up'] : ['far end down', 'external-line-down'];
+        return [{ text: `${entry.cross_connect} ${state}`, kind }];
+    }
     if (entry.state === 'link_up') {
         return [
             { text: `Cross-connect ${entry.cross_connect}`, kind: 'external-line-name' },
@@ -1386,6 +1413,7 @@ function renderExternalInterfaces(entries) {
         return {
             ...e,
             key: `${e.node}/${e.interface}`,
+            crowded: countPerNode.get(e.node) > 2,
             spread: (slot - (countPerNode.get(e.node) - 1) / 2) * EXTERNAL_SPREAD,
         };
     });

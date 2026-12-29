@@ -75,6 +75,7 @@ export function clearTopologyState() {
     if (appState.simulation) { appState.simulation.stop(); appState.simulation = null; }
     appState.nodeElements = null;
     appState.linkElements = null;
+    appState.linkHitElements = null;
     appState.labelElements = null;
     appState.textElements = null;
     appState.groupElements = null;

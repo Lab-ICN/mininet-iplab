@@ -1046,6 +1046,12 @@ input[type="checkbox"] {
     cursor: pointer;
 }
 
+.link-hit {
+    stroke: transparent;
+    stroke-width: 14px;
+    cursor: pointer;
+}
+
 .link:hover {
     stroke-width: 4px;
     stroke-opacity: 0.8;

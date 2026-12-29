@@ -9,6 +9,7 @@ export const appState = {
     zoom: null,
     nodeElements: null,
     linkElements: null,
+    linkHitElements: null,
     labelElements: null,
     textElements: null,
     showLabels: true,

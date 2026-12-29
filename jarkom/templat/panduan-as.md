@@ -16,9 +16,9 @@ otomatis saat Lab menyala. *Far end down* berarti Lab di seberangnya sedang mati
 
 Untuk melihat alamat IP di link antar-router dan link ke AS lain, buka menu **View** pada topologi dan
 aktifkan **Node Interfaces**. Alamat muncul dalam waktu sekitar 10 detik: subnet di tengah link dan angka host
-(`.1`, `.2`) di kedua ujungnya. Bila kedua ujung tidak satu subnet, tiap ujung menampilkan alamat lengkap,
-jadi periksa lagi alamat atau mask-nya. Hanya IPv4 yang ditampilkan. Nama port di link pendek muncul bila
-node-nya digeser lebih jauh.
+(`.1`, `.2`) di kedua ujungnya. Ujung yang belum diisi menampilkan nama port. Bila alamat lengkap yang muncul,
+ujung lawan belum diisi atau salah satu alamat keliru: subnet atau mask berbeda, alamat sama di kedua ujung, atau
+alamat broadcast. Hanya IPv4 yang ditampilkan. Nama port di link pendek muncul bila node-nya digeser lebih jauh.
 
 ### Membuka perangkat
 

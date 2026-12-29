@@ -23,7 +23,7 @@ from jarkom_kelas import IXP, KELOMPOK, SEMUA_AS, SIMULASI, WEB_AS, periksa  # n
 # Gambar Lab pengajar mengikuti topologi tingkat AS (Gambar 1.1 modul).
 PETA = {5: (190, 400), 3: (350, 400), 1: (510, 400), 6: (190, 560), 4: (350, 560), 2: (510, 560),
         12: (990, 400), 14: (1150, 400), 16: (1310, 400), 11: (990, 560), 13: (1150, 560), 15: (1310, 560),
-        81: (750, 180), 80: (750, 480), 82: (750, 780)}
+        81: (600, 130), 80: (900, 130), 82: (750, 830)}
 
 BERKAS_AS = '''#!/usr/bin/env python3
 """Lab kelompok Jarkom TIF: AS @X@. Dibuat oleh pasang.py."""
@@ -138,7 +138,7 @@ def main(target):
     # AS baru tanpa posisi ditaruh berjajar di bawah.
     peta = {n: PETA.get(n, (190 + 90 * i, 900)) for i, n in enumerate([*SEMUA_AS, *IXP])}
     posisi = {f'AS{n}': peta[n] for n in SIMULASI}
-    posisi |= {f'AS{n}-host': (peta[n][0], peta[n][1] + (-90 if peta[n][1] < 480 else 90)) for n in SIMULASI}
+    posisi |= {f'AS{n}-host': (peta[n][0], peta[n][1] + (-135 if peta[n][1] < 480 else 135)) for n in SIMULASI}
     for i in IXP:
         posisi[f'RS{i}'] = peta[i]
     daftarkan('jarkom-internet', 'Jarkom TIF: Internet',
