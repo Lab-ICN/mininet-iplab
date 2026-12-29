@@ -51,10 +51,15 @@ menyala dan tampil di tab **Cross-connects** akun `admin`. Image harus dibangun 
 Setelah mengambil kode baru, hentikan Lab, lalu bangun ulang image dan nyalakan lagi:
 
 ```bash
-docker tag mininet-iplab:latest mininet-iplab:sebelumnya   # untuk kembali bila perlu
+bash jarkom/cadangan.sh simpan
+rsync -a --exclude=group-config ./ ~/mininet-iplab-sebelumnya/   # sebelum mengambil kode baru
+docker tag mininet-iplab:latest mininet-iplab:sebelumnya
 docker compose build mniplab && docker compose up -d
 bash jarkom/nyalakan-lab.sh
 ```
+
+Untuk kembali, salin lagi folder `~/mininet-iplab-sebelumnya` dan beri tag `latest` pada image `sebelumnya`.
+Folder itu di-mount ke kontainer, jadi mengembalikan image saja tidak cukup.
 
 ## Mengganti AS kelompok
 

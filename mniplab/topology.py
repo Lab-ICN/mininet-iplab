@@ -25,7 +25,9 @@ def _live_addresses(node: Any) -> Optional[Dict[str, List[str]]]:
     Terminal (vtysh or ``ip``) is read from the Node's network namespace.
     """
     pid = getattr(node, 'pid', None)
-    if getattr(node, 'inNamespace', False) is not True or not isinstance(pid, int):
+    # Routers only: the canvas shows no address on other Links, and each reading is a process.
+    if (getattr(node, 'display_type', None) != 'router' or getattr(node, 'inNamespace', False) is not True
+            or not isinstance(pid, int)):
         return None
     read_at, found = _live_cache.get(pid, (0.0, {}))
     if time.monotonic() - read_at < _LIVE_SECONDS:

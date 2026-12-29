@@ -102,13 +102,13 @@ def catat_sambungan(sambungan):
     def kirim(jalur, isi=None, **tambahan):
         q = urllib.request.Request(api + jalur, method='POST', headers=kepala | tambahan,
                                    data=json.dumps(isi).encode() if isi else None)
-        return urllib.request.urlopen(q, timeout=60)
+        return urllib.request.urlopen(q, timeout=300)
 
     # Satu permintaan per Cross-connect, karena web membaca konfigurasi semua router pada tiap permintaan.
     anggota = {}
     for kunci, node, intf, nama in sambungan:
         anggota.setdefault(nama, []).append({'key': kunci, 'node': node, 'interface': intf})
-    sisa, batas = list(anggota.items()), time.time() + 300
+    sisa, batas = list(anggota.items()), time.time() + 900
     while sisa and time.time() < batas:
         try:
             if 'Cookie' not in kepala:
