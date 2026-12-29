@@ -35,9 +35,10 @@ dan mahasiswa cukup memuat ulang halaman:
 ### Mengembalikan pekerjaan kelompok
 
 Bila jadwal cadangan sudah dipasang di server, pekerjaan semua kelompok disalin setiap malam dan
-disimpan 14 hari. Untuk mengembalikannya, hentikan Lab kelompok itu, lalu jalankan di server:
+disimpan 14 hari. Untuk mengembalikannya, jalankan di server:
 
 - `bash ~/mininet-iplab/jarkom/cadangan.sh daftar kelompok3`
 - `bash ~/mininet-iplab/jarkom/cadangan.sh pulihkan kelompok3 [NAMA DARI DAFTAR]`
 
-Setelah itu, nyalakan Lab dengan Start biasa, bukan Start clean.
+Lab kelompok itu dihentikan, keadaan terakhirnya dicadangkan, lalu dinyalakan lagi secara otomatis. Terminal dan
+Packet Capture kelompok itu tertutup, jadi minta mereka mengunduh PCAP lebih dulu dan memuat ulang halaman sesudahnya.

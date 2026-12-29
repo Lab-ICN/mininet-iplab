@@ -40,6 +40,7 @@ bash ~/mininet-iplab/jarkom/nyalakan-lab.sh
 ```
 
 Lab yang sudah menyala dilewati. Mengembalikan pekerjaan kelompok dari cadangan: lihat `cadangan.sh`.
+Lab kelompok itu dihentikan dan dinyalakan lagi secara otomatis.
 
 ## Mengganti Guide tiap modul
 
